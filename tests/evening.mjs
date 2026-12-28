@@ -65,7 +65,7 @@ while (Date.now() - T0 < +opt.minutes * 60000) {
   if (s.mode === 'credits') { finished = true; say('the credits'); break }
   if (s.mode === 'ending') { if (rows.at(-1)?.picture !== c + 1) await row(); await wait(1500); continue }
   if (s.title) {
-    await wait(400); if (s.title === 'Clean' && rows.at(-1)?.picture !== c + 1) { await row(); if (c + 1 >= until) { finished = true; break } }
+    await wait(400); await shut(); if (s.title === 'Clean' && rows.at(-1)?.picture !== c + 1) { await row(); if (c + 1 >= until) { finished = true; break } }
     if (s.title === 'Which apron tonight?') { if (opt['no-apron']) await p.evaluate(() => G.ui.top.close()); else await press('.three button', 0) } else if (s.title === 'Keep which one?') await press('.two button', 0); else { if (/^Midnight/.test(s.title)) night = true; if (!await press('.dlg .act')) await p.keyboard.press('Escape') }
     await wait(700); continue
   }

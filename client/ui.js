@@ -127,13 +127,19 @@ export class UI {
     // Open on a shelf where there is something to buy.
     if (this.want === undefined && !ok(this.tab)) this.tab = [0, 1, 2, 3].find(ok) ?? this.tab; this.want = undefined
     this.trolleyEl = h('section', { id: 'trolley', class: 'paper', role: 'dialog', 'aria-label': 'Trolley' }, h('div', { class: 'top' }, this.th = h('h2', {}, 'The trolley'), h('button', { class: 'x', 'aria-label': 'Close trolley', onclick: () => this.closeTrolley(), html: ICON.x })), this.tabsEl = h('div', { class: 'tabs', role: 'tablist' }), this.listEl = h('div', { class: 'list' }))
-    BOARDS.forEach((b, i) => this.tabsEl.append(h('button', { role: 'tab', onclick: () => { this.tab = i; this.fill() } }, b, h('span', { class: 'n' })))); this.layer.append(this.trolleyEl); this.pressed = false; this.trolleyEl.addEventListener('pointerdown', () => { this.pressed = true }); this.trolleyEl.addEventListener('click', () => { this.pressed = false }); if (!this.upSet) { this.upSet = true; for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => setTimeout(() => { this.pressed = false }, 60)) } this.fill(); this.g.layout(); this.g.focusIn(this.trolleyEl)
+    BOARDS.forEach((b, i) => this.tabsEl.append(h('button', { role: 'tab', onclick: () => { this.tab = i; this.fill() } }, b, h('span', { class: 'n' })))); this.layer.append(this.trolleyEl); this.pressed = false; this.trolleyEl.addEventListener('pointerdown', () => { this.pressed = true }); this.trolleyEl.addEventListener('click', () => { this.pressed = false }); if (!this.upSet) { this.upSet = true; for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => setTimeout(() => { this.pressed = false }, 60)) } this.fill(); this.foot(); this.g.layout(); this.g.focusIn(this.trolleyEl)
+  }
+  // The card at the bottom of the room steps aside while the trolley is open,
+  // and its way on moves into the trolley, under the list and over nothing.
+  foot() {
+    const T = this.trolleyEl, d = this.stack.findLast(s => s.soft); if (!T || T.card === d) return; T.card = d; T.querySelector('.foot')?.remove(); if (!d) return
+    const go = d.fixed && d.box.querySelector('.go .act'), said = d.box.querySelector('p')?.textContent; T.append(h('div', { class: 'foot' }, h('small', {}, go ? d.box.querySelector('h2').textContent : said), go ? h('button', { class: 'act', onclick: () => { this.closeTrolley(); go.click() } }, go.textContent) : null))
   }
   closeTrolley() { if (!this.trolleyEl) return; this.trolleyEl.remove(); this.trolleyEl = null; this.g.layout(); this.g.focusBack() }
   takes(u) { return u.board < 3 && u.max < 12 && ![K.BUD, K.COTTON, K.STOOL, K.GLASS, K.AMMONIA, K.SPIRITS, K.GEL].includes(u.id) && !(u.id === K.TRAY && this.sim.has('N_BAG')) }
   row(u, o = {}) {
     const s = this.sim, b = s.blocked(u.id), r = s.arr('ranks', u.id), page = u.board === 3, cost = b === 2 ? 0 : s.cost(u.id)
-    const price = b === 2 ? null : h('button', { class: 'price' + (b === 0 ? ' can' : ''), 'data-id': u.id, 'aria-label': `${b === 0 ? 'Buy' : 'Cannot afford'} ${u.name}, ${num(cost)} ${page ? 'pages' : 'lustre'}`, onclick: () => this.g.act.buy(u.id) }, page ? `${cost} ${cost === 1 ? 'page' : 'pages'}` : num(cost), b === 8 ? h('small', {}, 'no room') : null); if (price) this.prices.push([price, u, cost, page, b])
+    const price = b === 2 ? null : h('button', { class: 'price' + (b === 0 ? ' can' : ''), 'data-id': u.id, 'aria-label': b === 8 ? `${num(cost)} no room, ${u.name}` : `${b === 0 ? 'Buy' : 'Cannot afford'} ${u.name}, ${num(cost)} ${page ? 'pages' : 'lustre'}`, onclick: () => this.g.act.buy(u.id) }, page ? `${cost} ${cost === 1 ? 'page' : 'pages'}` : num(cost), b === 8 ? ' ' : null, b === 8 ? h('small', {}, 'no room') : null); if (price) this.prices.push([price, u, cost, page, b])
     const rank = u.max > 1 && r ? ` ${r}` : ''; return h('div', { class: 'row' + (o.big ? ' big' : '') }, h('div', { class: 'nm' }, h('b', {}, u.name + rank), h('small', { html: SHOWS[u.key] && r + 0 >= 0 && u.max > 1 ? this.effect(u) + (r ? '' : '. ' + u.text) : u.text })), price ?? h('small', {}, 'Owned'))
   }
   fill(keep) {
@@ -166,12 +172,12 @@ export class UI {
   refresh() { if (!this.pressed && this.signature() !== this.sig) this.fill(true); const s = this.sim; for (const [b, , c, page, why] of this.prices) { const ok = why !== 8 && (page ? s.pages : s.lustre) >= c; if (b.ok !== ok) { b.ok = ok; b.classList.toggle('can', ok) } } [...this.tabsEl.children].forEach((t, i) => { let n = 0; for (const u of upgrades) if (u.board === i && s.blocked(u.id) === 0) n++; const e = t.querySelector('.n'); if (e.textContent !== (n ? String(n) : '')) e.textContent = n || '' }) }
   // --- dialogs ----------------------------------------------------------------
   dialog(o) {
-    const id = {}; const close = r => { const i = this.stack.indexOf(id); if (i < 0) return; this.stack.splice(i, 1); el.remove(); this.g.layout(); this.g.focusBack(); o.onclose?.(r) }
+    const id = {}; const close = r => { const i = this.stack.indexOf(id); if (i < 0) return; this.stack.splice(i, 1); el.remove(); this.foot(); this.g.layout(); this.g.focusBack(); o.onclose?.(r) }
     const box = h('section', { class: 'dlg paper' + (o.wide ? ' wide' : '') + (o.bar ? ' bar' : ''), role: 'dialog', 'aria-modal': !o.soft, 'aria-label': o.title }, h('div', { class: 'top' }, h('h2', {}, o.title), o.fixed || o.quiet ? null : h('button', { class: 'x', 'aria-label': 'Close', onclick: () => close(), html: ICON.x })), ...(o.body ?? []), o.go ? h('div', { class: 'go' }, o.go.map(([t, fn, q]) => h('button', { class: 'act' + (q ? ' q' : ''), onclick: () => { if (fn?.() !== false) close(t) } }, t))) : null)
-    const el = h('div', { class: 'veil' + (o.soft ? ' soft' : '') }, box); id.el = el; id.box = box; id.close = close; id.soft = o.soft; id.fixed = o.fixed; id.quiet = o.quiet; this.stack.push(id); this.layer.append(el); this.g.focusIn(box); return id
+    const el = h('div', { class: 'veil' + (o.soft ? ' soft' : '') }, box); id.el = el; id.box = box; id.close = close; id.soft = o.soft; id.fixed = o.fixed; id.quiet = o.quiet; this.stack.push(id); this.layer.append(el); this.foot(); this.g.focusIn(box); return id
   }
   get top() { return this.stack.at(-1) }
-  back() { const t = this.top; if (t) { if (!t.fixed) t.close(); return true } if (this.trolleyEl) { this.closeTrolley(); return true } return false }
+  back() { const t = this.top; if (this.trolleyEl && !this.modal()) { this.closeTrolley(); return true } if (t) { if (!t.fixed) t.close(); return true } if (this.trolleyEl) { this.closeTrolley(); return true } return false }
   modal() { return this.stack.some(s => !s.soft) }
   hint(t, sec = 5) { clearTimeout(this.ht); this.hintEl.innerHTML = t; this.hintEl.classList.add('on'); this.ht = setTimeout(() => this.hintEl.classList.remove('on'), sec * 1000) }
   speech(who, text) { if (!text) { this.speechEl.classList.remove('on'); return } this.speechEl.replaceChildren(h('i', {}, h('span', {}, who)), h('span', {}, text)); this.speechEl.classList.add('on') }
