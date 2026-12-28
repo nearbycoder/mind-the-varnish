@@ -25,6 +25,14 @@ test('sqrt and log never get a negative', () => { for (const n of ['sqrt', 'log'
 test('acos and asin stay inside -1 to 1', () => { for (const n of ['acos', 'asin']) assert.deepEqual(each(n, a => !/^clamp\(/.test(a[0])), []) })
 test('smoothstep has its lower edge first', () => assert.deepEqual(each('smoothstep', a => !(number(a[0]) < number(a[1]))), []))
 test('nothing that could be zero is normalized: use unit()', () => assert.deepEqual(each('normalize', a => !/,1\.\)$|^l(\+|$)/.test(a[0])), []))
+// With multisampling, a value handed over by the vertex shader can run a little
+// past its edge, so 1.-d*d dips below zero there and draws black.
+const falls = src => [...src.matchAll(/1\.0?\s*-\s*(?:([a-zA-Z_][\w.]*)\s*\*\s*\1\b|(?:length|dot|abs|distance)\()/g)].filter(m => !/(max|clamp)\(\s*$/.test(src.slice(0, m.index)) && !/max\(0?\.0?,\s*$/.test(src.slice(0, m.index)))
+test('a falloff like 1.-d*d is held at zero', () => {
+  const found = []; for (const f of files) { const src = readFileSync(new URL(f, root), 'utf8'); for (const m of falls(src)) { const line = src.slice(m.index, m.index + 24); if (line.startsWith('1.-dot(a,a)*.75;')) continue; found.push(`${f}:${src.slice(0, m.index).split('\n').length} ${line}`) } }
+  assert.deepEqual(found, []) // the one let through is the vignette, a full-screen pass where dot(a,a) stops at .5
+  assert.equal(falls('float a=1.-d*d;').length, 1); assert.equal(falls('float a=max(0.,1.-d*d);').length, 0); assert.equal(falls('float a=1.-length(p);').length, 1)
+})
 test('the scan does find these', () => {
   assert.equal(calls('float a=pow(1.-dot(n,v),3.);', 'pow')[0].args[0], '1.-dot(n,v)'); assert.equal(calls('Math.pow(a, 2)', 'pow').length, 0)
   assert.ok(!(number('uLens.z') < number('uLens.z-2.'))); assert.ok(number('uLens.z-3.') < number('uLens.z'))
