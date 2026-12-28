@@ -30,7 +30,11 @@ const mins = s => s < 90 ? Math.ceil(s) + ' s' : s < 5400 ? Math.round(s / 60) +
 // Which number a rank moves, so the trolley can show before and after.
 const SHOWS = { WRIST: [0, 'stroke strength'], SPIT: [0, 'stroke strength'], MASTER: [0, 'stroke strength'], BUD: [1, 'swab width', 2], WAD: [1, 'swab width', 2], COTTON: [2, 'grime held', 1 / 52], CATALYST: [3, 'reaction strength'], ELIXIR: [3, 'reaction strength'], BISCUITS: [4, 'household strength'], HEIRLOOM: [4, 'household strength'], STREAK: [5, 'longest streak ×'], STOOL: [7, 'stools beside you'], N_PAY: [6, 'lustre ×'], N_WINDOW: [6, 'lustre ×'], N_LIFT: [0, 'stroke strength'], EYE: [8, 'lustre ×'] }
 const n1 = v => v >= 1000 ? num(v) : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(0) : v.toFixed(1)
-const BOARDS = ['Hand', 'Chemistry', 'Household', 'Notebook'], SCHOOLS = [['The Hand', 'Only this one: strokes that echo, mirror and finish a canvas in one pass'], ['The Chemist', 'Reactions lift at least 3 times as much. They chain, drift and flood'], ['The Household', 'Portraits lift at least 3 times as much. They copy you and never go home']]
+const BOARDS = ['Hand', 'Chemistry', 'Household', 'Notebook']
+export const SCHOOLS = [['The Hand', 'Only this one: strokes that echo, mirror and finish a canvas in one pass', 'For busy hands. Your own strokes do the work, then echo, mirror and finish a canvas in one pass.'], ['The Chemist', 'Reactions lift at least 3 times as much. They chain, drift and flood', 'For planners. Pour mixtures that foam, creep and set each other off while you watch.'], ['The Household', 'Portraits lift at least 3 times as much. They copy you and never go home', 'For company. The portraits you have woken do the scrubbing, and copy whatever you do.']]
+
+// Below one in a hundred the first specks still count.
+export const percent = p => p >= .01 ? Math.floor(p * 100) + '%' : p >= .0001 ? (Math.floor(p * 1e4) / 100).toFixed(2) + '%' : p > 0 ? 'Under 0.01%' : '0%'
 
 export class UI {
   constructor(g) {
@@ -70,9 +74,9 @@ export class UI {
     if ((this.slow = (this.slow ?? 0) - dt) > 0) return this.gauge(dt); this.slow = .12
     const now = s.total_lustre; if (this.lastT !== undefined) { const r = Math.max(0, now - this.lastT) / .12; this.rate += (r - this.rate) * .04 } this.lastT = now
     this.set('lr', this.lr, this.rate > .2 ? `lustre, +${num(this.rate)} a second` : 'lustre'); this.vis('pg', this.pgw, s.total_pages > 0); this.set('pg', this.pg, String(s.pages)); this.set('pgl', this.pgl, s.pages === 1 ? 'page' : 'pages')
-    const c = canvases[s.canvas], prog = Math.max(0, Math.min(1, 1 - s.left / s.total_dirt)); const visiting = s.save_mark > 0; this.set('pt', this.pt, (s.rule ? rules[s.rule - 1].name + ': ' : '') + (c.title === 'Untitled, Water-Damaged' && s.arr('done', 14) ? 'The Night Shift, by A. Vane' : c.title)); this.pb.style.width = (visiting ? 100 : prog * 100).toFixed(1) + '%'
+    const c = canvases[s.canvas], prog = Math.max(0, Math.min(1, 1 - s.left / s.total_dirt)); const visiting = s.save_mark > 0; this.set('pt', this.pt, (s.rule ? rules[s.rule - 1].name + ': ' : '') + (c.title === 'Untitled, Water-Damaged' && s.arr('done', 14) ? 'The Night Shift, by A. Vane' : c.title)); this.pb.style.width = (visiting ? 100 : prog > 0 ? Math.max(.8, prog * 100) : 0).toFixed(1) + '%'
     const films = [0, 1, 2, 3, 4].filter(k => { const t = s.patch(k, 'state'); return t > 0 && t < 4 }).length
-    this.set('pc', this.pc, visiting ? 'Looking for her' : s.finish >= 1 || s.arr('done', s.canvas) && !s.rule && s.left <= 0 ? 'Clean' : `${Math.floor(prog * 100)}% clean` + (films && prog > .3 && s.furthest >= 6 ? `, ${films} ${films > 1 ? 'films' : 'film'} to peel` : ''))
+    this.set('pc', this.pc, visiting ? 'Looking for her' : s.finish >= 1 || s.arr('done', s.canvas) && !s.rule && s.left <= 0 ? 'Clean' : `${percent(prog)} clean` + (prog < .05 && s.soak > .5 ? ', and loosening' : '') + (films && prog > .3 && s.furthest >= 6 ? `, ${films} ${films > 1 ? 'films' : 'film'} to peel` : ''))
     // Tools appear as they start to mean something.
     const play = g.mode === 'play'; this.vis('hudp', this.plaque, play || g.mode === 'done'); const two = s.has('AMMONIA') || s.has('SPIRITS') || s.has('GEL')
     this.vis('trolley', this.T.trolley, (play || g.mode === 'done') && s.total_lustre > 8 && !visiting); this.vis('s1', this.sep1, two && play); BOTTLES.forEach((b, i) => { const on = play && two && (i === 0 || s.has(b[2])); this.vis('b' + i, this.T['b' + i], on); if (on) { this.press('b' + i, s.solvent === i && !I.retouch); this.T['b' + i].classList.toggle('want', s.top_layer === i && s.solvent !== i && s.down > 0) } })
@@ -95,11 +99,24 @@ export class UI {
   // --- the next thing worth buying -----------------------------------------
   nextUp(on) {
     const s = this.sim; let best = null, n = 0; if (on) for (const u of upgrades) { if (u.board > 2) continue; const b = s.blocked(u.id); if (b > 1) continue; const c = s.cost(u.id); if (b === 0) n++; if (u.rival >= 0) continue; if (!best || c < best.c) best = { u, c, ok: b === 0 } }
-    const badge = this.T.trolley.querySelector('.n'); if (this.shown.badge !== n) { this.shown.badge = n; badge.hidden = !n; badge.textContent = n; this.T.trolley.setAttribute('aria-label', n ? `Trolley, ${n} you can afford` : 'Trolley') }
-    const show = on && best && s.total_lustre > 5 && !this.trolleyEl && !this.stack.length; this.vis('next', this.next, !!show); if (!show) return
+    const nag = this.nag = on ? this.nudge() : null; if (nag) n++
+    const badge = this.T.trolley.querySelector('.n'); if (this.shown.badge !== n) { this.shown.badge = n; badge.hidden = !n; badge.textContent = n; this.T.trolley.setAttribute('aria-label', nag && n === 1 ? `Trolley, ${nag.t.toLowerCase()}` : n ? `Trolley, ${n} you can afford` : 'Trolley') }
+    const show = on && (best || nag) && s.total_lustre > 5 && !this.trolleyEl && !this.stack.length; this.vis('next', this.next, !!show); if (!show) return
+    if (nag && !best?.ok) { this.best = null; this.next.style.setProperty('--p', 0); this.next.classList.add('can'); if (this.shown.nk !== nag.t) { this.shown.nk = nag.t; this.next.replaceChildren(h('b', {}, nag.t), h('span', {}, nag.d), h('span', {}, h('em', {}, nag.go))) } return }
     this.best = best; const p = Math.min(1, s.lustre / best.c); this.next.style.setProperty('--p', p.toFixed(3)); this.next.classList.toggle('can', best.ok); const key = best.u.id + ':' + s.arr('ranks', best.u.id) + best.ok; if (this.shown.nk !== key) { this.shown.nk = key; this.next.replaceChildren(h('b', {}, best.u.name), h('span', { html: this.effect(best.u) }), h('span', {}, h('em', {}, best.ok ? `Buy for ${num(best.c)}` : `Next: ${num(best.c)} lustre`))) }
   }
-  buyNext() { if (this.best?.ok) this.g.act.buy(this.best.u.id); else this.g.act.trolley() }
+  buyNext() { if (this.best?.ok) this.g.act.buy(this.best.u.id); else if (this.nag) { this.tab = this.nag.tab; this.want = this.nag.tab; this.g.act.trolley() } else this.g.act.trolley() }
+  // Things people walk past: pages in a pocket, an empty stool, no apron.
+  // Each is mentioned until its shelf has been looked at, then left alone
+  // until there is something new to say.
+  nudge() {
+    const s = this.sim; if (s.act < 1 || s.rule) return null; const seen = this.looked ??= {}
+    if (s.school < 0 && !s.ended) return { tab: 0, n: 1, t: 'No apron on', d: 'Each one makes its own work stronger and opens its own tricks.', go: 'Choose one' }
+    if (upgrades.some(u => u.board === 3 && s.blocked(u.id) === 0) && seen.pages !== s.total_pages) return { tab: 3, n: 1, t: s.pages === 1 ? 'One loose page' : `${s.pages} loose pages`, d: 'What you spend them on lasts every night.', go: 'Open the notebook' }
+    const up = portraits.filter(p => s.staff(p.id, 'awake') > 0), near = up.filter(p => s.staff(p.id, 'post') === 1).length, free = Math.min(s.measure(7), up.length) - near
+    if (free > 0 && seen.seats !== s.measure(7) + ':' + up.length) return { tab: 2, n: 1, t: free === 1 ? 'An empty stool' : `${free} empty stools`, d: 'Somebody on rounds could be cleaning beside you.', go: 'See the household' }
+    return null
+  }
   effect(u) {
     const s = this.sim, d = SHOWS[u.key]; if (d) { const [a, b] = s.preview(u.id, d[0]), k = d[2] ?? 1; return `${d[1][0].toUpperCase() + d[1].slice(1)} ${n1(a * k)} <i>→ ${n1(b * k)}</i>` }
     return u.text
@@ -108,7 +125,7 @@ export class UI {
   trolley() {
     if (this.trolleyEl) return this.closeTrolley(); this.stack.filter(d => d.quiet).forEach(d => d.close()); this.g.audio?.play('buy', { v: .3 }); const s = this.sim, ok = i => upgrades.some(u => u.board === i && s.blocked(u.id) === 0); this.all = false
     // Open on a shelf where there is something to buy.
-    if (!ok(this.tab)) this.tab = [0, 1, 2, 3].find(ok) ?? this.tab
+    if (this.want === undefined && !ok(this.tab)) this.tab = [0, 1, 2, 3].find(ok) ?? this.tab; this.want = undefined
     this.trolleyEl = h('section', { id: 'trolley', class: 'paper', role: 'dialog', 'aria-label': 'Trolley' }, h('div', { class: 'top' }, this.th = h('h2', {}, 'The trolley'), h('button', { class: 'x', 'aria-label': 'Close trolley', onclick: () => this.closeTrolley(), html: ICON.x })), this.tabsEl = h('div', { class: 'tabs', role: 'tablist' }), this.listEl = h('div', { class: 'list' }))
     BOARDS.forEach((b, i) => this.tabsEl.append(h('button', { role: 'tab', onclick: () => { this.tab = i; this.fill() } }, b, h('span', { class: 'n' })))); this.layer.append(this.trolleyEl); this.pressed = false; this.trolleyEl.addEventListener('pointerdown', () => { this.pressed = true }); this.trolleyEl.addEventListener('click', () => { this.pressed = false }); if (!this.upSet) { this.upSet = true; for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => setTimeout(() => { this.pressed = false }, 60)) } this.fill(); this.g.layout(); this.g.focusIn(this.trolleyEl)
   }
@@ -132,14 +149,14 @@ export class UI {
     for (const u of pairs) out.push(h('div', { class: 'sect' }, 'One or the other'), ...this.pair(u))
     if (B < 3 && s.act >= 1) { out.push(h('div', { class: 'sect' }, 'Your apron tonight')); if (B === 0 || s.school < 0 || s.school === B) out.push(h('div', { class: 'aprons' }, SCHOOLS.map((a, i) => h('button', { 'aria-pressed': s.school === i, onclick: () => this.g.act.school(i) }, a[0], h('small', {}, a[1]))))); if (s.school === B || s.has('N_TWOSCHOOLS')) { const d = deep.filter(u => avail(u) && u.rival < 0 && u.max < 12).sort(cost); out.push(...d.slice(0, 5).map(u => this.row(u))); for (const u of deep.filter(u => u.rival > u.id)) out.push(...this.pair(u)) } else if (s.school >= 0) out.push(h('small', { style: 'color:var(--ink2)' }, `You are wearing ${SCHOOLS[s.school][0]}. Changing aprons refunds what the old one bought.`)) }
     if (B === 1 && s.has('GLASS')) out.push(h('div', { class: 'sect' }, 'In the bowl'), h('div', { class: 'seg', style: 'grid-template-columns:repeat(3,1fr)' }, MIXES.map((m, i) => i && (i === 1 || s.arr('ranks', K.FIZZ + i - 2)) ? h('button', { 'aria-pressed': s.mix === i, onclick: () => this.g.act.mix(i) }, m.name) : null)))
-    if (B === 3) { const f = Array.from({ length: 19 }, (_, i) => s.arr('found', i)).reduce((a, b) => a + b); out.unshift(h('p', { style: 'margin:4px 0;color:var(--ink2);font-size:15px' }, `You have ${s.pages} ${s.pages === 1 ? 'page' : 'pages'}. A finished canvas gives one, finding Augusta gives two, midnight gives more.` + (f ? ` Augustas found: ${f}.` : ''))) }
+    if (B === 3) { (this.looked ??= {}).pages = s.total_pages; const f = Array.from({ length: 19 }, (_, i) => s.arr('found', i)).reduce((a, b) => a + b); out.unshift(h('p', { style: 'margin:4px 0;color:var(--ink2);font-size:15px' }, `You have ${s.pages} ${s.pages === 1 ? 'page' : 'pages'}. A finished canvas gives one, finding Augusta gives two, midnight gives more.` + (f ? ` Augustas found: ${f}.` : ''))) }
     const own = all.filter(u => s.arr('ranks', u.id) > 0 && (s.blocked(u.id) === 2 || this.takes(u)) && u.rival < 0); if (own.length) out.push(h('div', { class: 'sect' }, 'Yours'), h('div', { class: 'shelf' }, own.map(u => h('button', { 'data-id': 'o' + u.id, 'aria-expanded': this.openOwn === u.id, onclick: () => { this.openOwn = this.openOwn === u.id ? -1 : u.id; this.fill(true) } }, u.name))), ...own.filter(u => u.id === this.openOwn).map(u => h('div', { class: 'row' }, h('div', { class: 'nm' }, h('b', {}, u.name), h('small', {}, u.text)), s.arr('ranks', u.id) && this.takes(u) ? h('button', { class: 'price can', 'data-id': 'x' + u.id, onclick: () => { this.openOwn = -1; this.g.act.putBack(u.id) } }, 'Put back', h('small', {}, 'full refund')) : null)))
     const later = all.filter(u => s.blocked(u.id) === 3).length; if (later) out.push(h('p', { style: 'font-size:14px;color:var(--ink2)' }, `${later} more arrive in later rooms.`))
     L.replaceChildren(...out); L.scrollTop = top; if (focus) L.querySelector(`[data-id="${focus}"]`)?.focus({ preventScroll: true }); this.sig = this.signature()
   }
   pair(u) { const s = this.sim, v = upgrades[u.rival]; const have = s.arr('ranks', u.id) ? u : s.arr('ranks', v.id) ? v : null; if (!have) return [this.row(u, { big: true }), h('small', { style: 'display:block;text-align:center' }, 'or'), this.row(v, { big: true })]; const other = have === u ? v : u; return [h('div', { class: 'row big' }, h('div', { class: 'nm' }, h('b', {}, have.name), h('small', {}, have.text)), h('small', {}, 'Owned')), h('div', { class: 'row' }, h('div', { class: 'nm' }, h('b', {}, other.name), h('small', {}, other.text)), h('button', { class: 'price can', 'data-id': 'r' + have.id, onclick: () => this.g.act.swapRival(have.id, other.id) }, 'Swap', h('small', {}, 'full refund')))] }
   staff() {
-    const s = this.sim, o = [], up = portraits.filter(p => s.staff(p.id, 'awake') > 0); if (!up.length) return [h('p', { style: 'color:var(--ink2)' }, 'Clean a face and it will have opinions.')]
+    const s = this.sim, o = [], up = portraits.filter(p => s.staff(p.id, 'awake') > 0); (this.looked ??= {}).seats = s.measure(7) + ':' + up.length; if (!up.length) return [h('p', { style: 'color:var(--ink2)' }, 'Clean a face and it will have opinions.')]
     const seats = s.measure(7), used = up.filter(p => s.staff(p.id, 'post') === 1).length; o.push(h('p', { style: 'margin:4px 0;font-size:15px;color:var(--ink2)' }, `${used} of ${seats} stools beside you taken. Rounds dust finished canvases for lustre${s.rounds_rate > .05 ? `, now +${num(s.rounds_rate)} a second` : ''}.`))
     for (const p of up) { const post = s.staff(p.id, 'post'), near = up.filter(q => q.id !== p.id && s.staff(q.id, 'post') === post).map(q => [q, s.feeling(p.id, q.id)]).filter(x => x[1]); const short = n => n.name.replace(/^The /, 'the ').replace(/,.*/, '').replace(' Who Did It', '')
       o.push(h('div', { class: 'who' }, h('b', {}, p.name), h('p', {}, p.text), h('div', { class: 'seg', role: 'group', 'aria-label': p.name }, ['Rest', 'Beside you', 'Rounds'].map((t, i) => h('button', { 'data-id': `s${p.id}-${i}`, 'aria-pressed': post === i, disabled: i === 1 && post !== 1 && used >= seats, onclick: () => this.g.act.post(p.id, i) }, t))), near.length ? h('div', { class: 'feel' }, near.map(([q, f]) => h('span', { class: f > 0 ? 'f' : 'e' }, f > 0 ? `♥ Friends with ${short(q)}, works faster. ` : `✗ Feuding with ${short(q)}, ${s.has('SPITE') ? 'works faster out of spite' : 'works slower'}. `))) : null)) }

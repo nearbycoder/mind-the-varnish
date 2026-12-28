@@ -1,6 +1,8 @@
 // node tests/browser.mjs [engine] [mouse|touch|keys|pad] [w] [h]
 // Plays the first canvas in a real page using only one kind of input, buys
-// something, wakes the duchess, goes on to the second canvas, reloads.
+// something, wakes the duchess, goes on to the second canvas, reloads, then
+// opens two nights from the first release, one stopped between pictures and
+// one half way through a picture, and puts an apron on. SAVES=1 does only that.
 import * as pw from 'playwright'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -36,18 +38,26 @@ try {
   await p.evaluate(n => { const s = G.sim, t = G.tick.bind(G); G.tick = dt => { for (let i = 1; i < n; i++) { G.input.apply(1 / 60); if (G.mode === 'play' && !G.ui.modal()) s.step(1); G.events() } t(dt) } }, FAST)
   if (process.env.TRACE) await p.evaluate(() => { window.EV = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel', 'click']) addEventListener(t, e => { EV.push(t + ':' + (e.target.id || e.target.className?.baseVal || e.target.className || e.target.tagName) + '@' + (e.timeStamp | 0)); EV.length > 16 && EV.shift() }, true) })
   if (by === 'pad') await p.evaluate(() => dispatchEvent(new Event('gamepadconnected')))
-  let n = 0, buys = 0, shopped = false, woke = false; const end = Date.now() + (+process.env.LIMIT || (engine === 'chromium' ? 260000 : 520000))
+  if (!process.env.SAVES) {
+  let n = 0, buys = 0, shopped = false, woke = false; const end = Date.now() + (+process.env.LIMIT || (engine === 'chromium' ? 420000 : 800000))
   while (Date.now() < end) {
     const s = await look(); if (s.dlg === 'Clean' || s.c > 0) break; if (s.mode !== 'play') { await wait(300); continue }
     if (!woke && await p.evaluate(() => G.sim.staff(0, 'awake'))) { woke = true; say('the duchess is awake') }
     if (s.can && buys < 6 && (n % 6 === 0)) { await D.trolley(); await wait(450); if (process.env.TRACE) say('trolley', await p.evaluate(() => [!!G.ui.trolleyEl, G.ui.tab, G.mode, document.querySelectorAll('.price.can').length, G.sim.lustre].join() + (G.ui.trolleyEl ? '' : ' ' + EV.join(' ')))); if (!shopped) { shopped = true; await axe('trolley'); await sizes('trolley'); await p.screenshot({ path: `tests/out/t-${engine}-${by}-${w}.png` }).catch(() => {}) } await D.hit('.price.can'); await wait(120); buys++; await (by === 'touch' ? D.hit('#trolley .x') : D.trolley()); await wait(350) }
-    const [x, y] = await dirty(), L = Math.min(150, s.w * .3); await D.go(Math.max(8, x - L), y); await D.down(); await D.go(Math.min(s.w - 8, x + L), y, true); await D.go(Math.max(8, x - L), Math.min(s.h - 6, y + 16), true); await D.up(); if ((await look()).load > .6) await D.roll(); n++
+    const [x, y] = await dirty(), L = s.left < .12 ? 50 : Math.min(150, s.w * .3); await D.go(Math.max(8, x - L), y); await D.down(); await D.go(Math.min(s.w - 8, x + L), y, true); await D.go(Math.max(8, x - L), Math.min(s.h - 6, y + 16), true); await D.up(); if ((await look()).load > .6) await D.roll(); n++
   }
   let s = await look(); say(`clean after ${n} strokes and ${buys} purchases`, JSON.stringify(s)); assert.ok(woke, 'nobody woke'); assert.ok(buys > 1, 'bought nothing'); assert.equal(s.dev, by); if (by === 'touch') await sizes('done')
   await p.waitForFunction(() => G.ui.top, null, { timeout: 8000 }); await p.screenshot({ path: `tests/out/d-${engine}-${by}-${w}.png` }).catch(() => {}); if (by === 'pad') await tapKey(0); else if (by === 'keys') await p.keyboard.press('Enter'); else await D.hit('.dlg .act'); await p.waitForFunction(() => G.sim.canvas === 1 && G.mode === 'play', null, { timeout: 15000 }); say('second canvas'); await room('second canvas')
   if (by === 'pad') { await p.evaluate(() => { PAD.connected = false; dispatchEvent(new Event('gamepaddisconnected')) }); await wait(300); assert.ok((await look()).dlg, 'losing the pad must pause'); say('unplugged:', (await look()).dlg) }
   if (by === 'mouse' || by === 'touch') { await p.locator('#hud button[aria-label*="enu"], #corner button').last().click(); await wait(400); await axe('menu'); await sizes('menu'); await p.keyboard.press('Escape') }
   const was = await p.evaluate(() => { G.save(); return [G.sim.canvas, G.sim.total_lustre, G.sim.bought] }); await p.goto(`http://127.0.0.1:${port}/play/`); await p.waitForFunction('window.ready', null, { timeout: 60000 }); const now = await p.evaluate(() => [G.sim.canvas, G.sim.total_lustre, G.sim.bought]); assert.equal(now[0], was[0]); assert.ok(now[1] >= was[1] - 1e-6); say('reload keeps the night')
+  }
+  // A night from the first release, half way through a picture and with no apron on.
+  const old = ['before-midnight', 'half-a-bishop'].map(n => readFileSync(new URL(`saves/a7b70f1-${n}.txt`, import.meta.url), 'utf8')); await p.addInitScript(v => { if (location.protocol === 'about:') return; const n = +(sessionStorage.old ?? 0); sessionStorage.old = n + 1; if (v[n]) { localStorage.setItem('mind-the-varnish', v[n]); localStorage.removeItem('mind-the-varnish-before') } }, old); const open = async () => { await p.goto('about:blank'); await p.goto(`http://127.0.0.1:${port}/play/`); await p.waitForFunction('window.ready', null, { timeout: 60000 }) }
+  // First one that stopped on a finished picture: the way on has to come back after the news.
+  await open(); assert.deepEqual(await p.evaluate(() => [G.sim.canvas, G.mode, G.ui.top?.box.querySelector('h2')?.textContent]), [4, 'done', 'While you were out']); await wait(500); if (by === 'pad') await tapKey(0); else await D.hit('.dlg .act'); await p.waitForFunction(() => [...document.querySelectorAll('.dlg .act')].some(e => e.textContent === 'It is getting late'), null, { timeout: 8000 }); say('the way on is still there after a break')
+  await open(); await p.locator('.three button').first().waitFor({ timeout: 20000 }); await wait(500); assert.deepEqual(await p.evaluate(() => [G.sim.canvas, G.sim.school, Math.round(G.sim.left / G.sim.total_dirt * 100)]), [11, -1, 25]); if (by === 'mouse' || by === 'touch') { await axe('apron'); await sizes('apron') }
+  const seen = await p.evaluate(() => [...document.querySelectorAll('.three button')].every(b => { const r = b.getBoundingClientRect(), d = b.closest('.dlg').getBoundingClientRect(); return r.top >= d.top && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth })); assert.ok(seen, 'an apron is off the screen'); await D.hit('.three button'); await p.waitForFunction(() => G.sim.school >= 0 && !document.querySelector('.three'), null, { timeout: 8000 }); say('old save opened, apron', await p.evaluate(() => G.sim.school))
   await wait(6500); say('frame', await p.evaluate(() => `${G.ms?.toFixed(1)} ms, tier ${G.stage.tier}`)); assert.deepEqual(bad, [])
 } catch (e) { failed = e; say('FAILED', e.message.slice(0, 600), JSON.stringify(await look().catch(() => 0)), bad.slice(0, 4).join(' | ')); await p.screenshot({ path: `tests/out/fail-${engine}-${by}.png` }).catch(() => {}) }
 await b.close(); server.kill(); say(failed ? 'FAIL' : 'PASS'); process.exit(failed ? 1 : 0)

@@ -39,6 +39,7 @@ export class Story {
     if (!s.act && s.canvas === 0) { if (s.stat_strokes >= 1 && s.left < s.total_dirt * .995) this.once('p_start'); if (s.lustre >= 48 && !this.now && !this.q.length) this.once('p_trolley') }
     if (s.load > .97 && s.stat_strokes > 1 && !this.seen.has('p_roll') && !this.now && !this.q.length) { this.once('p_roll'); u.hint(g.rollHint(), 7) }
     if (s.furthest >= 6 && s.canvas >= 6 && frac < .85) { if (this.once('p_rake')) u.hint(g.hintFor('rake'), 9) } if (s.canvas === 10 && frac < .8) { if (this.once('p_lens')) u.hint(g.hintFor('lens'), 9) }
+    if (s.soak > 1 && !this.seen.has('h_soak')) { this.seen.add('h_soak'); u.hint('Slow going softens it. The longer you work at this one, the looser it gets.', 7) }
     if (s.canvas === 17 && frac < .55) this.once('f_walls', 'i_walls'); if (s.canvas === 18 && s.giant_on > .5 && frac < .06) this.once('g_meet')
     if (s.canvas >= 14 && s.canvas <= 16 && frac < .4 && !this.seen.has('h_retouch') && !s.rule) { this.seen.add('h_retouch'); u.hint(g.hintFor('retouch'), 9) }
     if (this.quiet > this.quip && !s.rule) { const near = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter(i => s.staff(i, 'awake') && s.staff(i, 'post') === 1); if (near.length) { const p = near[Math.random() * near.length | 0], id = QUIPS[p][Math.random() * QUIPS[p].length | 0]; if (id !== this.lastQuip) { this.lastQuip = id; this.say(id); if (id === 'h_quip1') this.say('h_quip2') } } this.quip = 75 + Math.random() * 60; this.quiet = 0 }

@@ -52,12 +52,13 @@ To rebuild it you need [Blood 0.0.24](https://blood-lang.org), clang with a wasm
 ```sh
 npm run build        # Blood to wasm, then the client bundle
 npm run check        # Blood tests, check and lint, then the Node tests
-node tests/campaigns.mjs           # five players, start to ending (slow)
+node tests/campaigns.mjs           # six players, start to ending (slow)
 npx playwright install             # once, for the next one
 node tests/browser.mjs firefox keys   # play the first picture in a real browser
+node tests/evening.mjs --speed=4      # an empty save to the credits, with a real mouse
 ```
 
-`tests/rules.test.mjs` buys every upgrade and proves it does what its description says. `tests/campaigns.mjs` plays the campaign from an empty trolley to the ending with four strategies and one clumsy player, on the shipped rules. `tests/builds.test.mjs` then checks that their setups differ and that your own hand still matters. `tests/shaders.test.mjs` reads every shader for maths that GLSL leaves undefined, which some graphics drivers turn into black holes.
+`tests/rules.test.mjs` buys every upgrade and proves it does what its description says. `tests/campaigns.mjs` plays the campaign from an empty trolley to the ending with four strategies, one clumsy player and one forgetful one, on the shipped rules. `tests/builds.test.mjs` then checks that their setups differ, that your own hand still matters, and that nobody waits more than two minutes for the first one percent or more than eighteen for a picture. `tests/evening.mjs` plays the whole game in a real page and prints how long each picture took. Point it anywhere with `--url`, and see the top of the file for the browser, size, speed and player. `tests/shaders.test.mjs` reads every shader for maths that GLSL leaves undefined, which some graphics drivers turn into black holes.
 
 The trailer is cut from the real game, stepped one frame at a time. Its shots, edit and sound are in `studio/`, and `studio/README.md` says how to film it again.
 

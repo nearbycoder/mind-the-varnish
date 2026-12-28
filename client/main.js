@@ -3,7 +3,7 @@ import { Stage, TIERS } from './stage.js'
 import { shape, Gallery, MIXES } from './gallery.js'
 import { loadIndex, image, texture, setAniso } from './assets.js'
 import { setOrnament, CELL } from './easel.js'
-import { UI, h, num } from './ui.js'
+import { UI, SCHOOLS, h, num } from './ui.js'
 import { Input, NAMES } from './input.js'
 import { Audio } from './audio.js'
 import { Story } from './story.js'
@@ -32,7 +32,7 @@ class Game {
     this.mode = 'play'; this.begun = !!rec; if (rec) { this.ui.title.hidden = true; sim.finish >= 1 && this.finished(sim.canvas, true) } else { this.ui.tl.innerHTML = 'They’ve been waiting two hundred years for a wipe.<br><span style="font:700 17px Alegreya,sans-serif">' + this.input.word() + '</span>' }
     if (broken) this.ui.hint('The saved night could not be read, so this is a fresh one.', 7)
     this.last = performance.now(); requestAnimationFrame(t => this.frame(t)); await wait(60); boot.classList.add('off'); setTimeout(() => boot.remove(), 900)
-    if (back) this.away((Date.now() - back.t) / 1000); this.stage.turn = this.turnGoal()
+    if (back) { this.away((Date.now() - back.t) / 1000); this.apron() } this.stage.turn = this.turnGoal()
     addEventListener('visibilitychange', () => { if (document.hidden) { this.save(); this.audio.suspend(); this.hid = Date.now() } else { this.audio.resume(); this.last = performance.now(); if (this.hid && Date.now() - this.hid > 90000) this.away((Date.now() - this.hid) / 1000); this.hid = 0 } }); addEventListener('pagehide', () => this.save())
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.save(); fail('The graphics card dropped the picture. Your work is saved. Reload to carry on.'); document.body.append(boot) })
   }
@@ -40,7 +40,7 @@ class Game {
   record() { return Save.record(this.sim, { seen: [...this.story.seen], eggs: [...this.eggs ?? []], restocked: !!this.restocked }) }
   save() { if (this.sim.save_mark || !['play', 'done', 'walk'].includes(this.mode) || this.noSave) return; this.saved = 0; if (!Save.store(this.record()) && !this.warned) { this.warned = true; this.ui.hint('This browser is not letting the game save. Use Export in the menu to keep your place.', 8) } }
   gesture() { this.audio.start().then(() => this.audio.volumes()).catch(() => {}); if (!this.begun) { this.begun = true; setTimeout(() => { this.ui.title.style.opacity = 0; setTimeout(() => { this.ui.title.hidden = true }, 900) }, 700) } }
-  away(sec) { const s = this.sim; if (sec < 90) return; const got = s.offline(Math.min(sec, 1e7)); if (got <= 0 || this.mode === 'ending' || this.mode === 'credits') return; const d = this.ui.dialog({ title: 'While you were out', soft: true, bar: true, quiet: true, body: [h('p', {}, `The household kept up its rounds and brought in ${num(got)} lustre${sec > (s.has('N_BELL') ? 36000 : 14400) ? `, then sat down after ${s.has('N_BELL') ? 'ten' : 'four'} hours` : ''}.`)], go: [['Back to work']] }); setTimeout(() => d.close(), 14000) }
+  away(sec) { const s = this.sim; if (sec < 90) return; const got = s.offline(Math.min(sec, 1e7)); if (got <= 0 || this.mode === 'ending' || this.mode === 'credits') return; const d = this.ui.dialog({ title: 'While you were out', soft: true, bar: true, quiet: true, onclose: () => { if (this.mode === 'done' && !this.moving) this.finished(s.canvas, true) }, body: [h('p', {}, `The household kept up its rounds and brought in ${num(got)} lustre${sec > (s.has('N_BELL') ? 36000 : 14400) ? `, then sat down after ${s.has('N_BELL') ? 'ten' : 'four'} hours` : ''}.`)], go: [['Back to work']] }); setTimeout(() => d.close(), 14000) }
   turnGoal() { const s = this.sim; return s.ended ? 0 : s.canvas === 18 ? .5 * Math.max(.0, s.left / s.total_dirt) + .12 : s.act >= 3 ? .34 : s.act >= 2 ? .07 : 0 }
   // --- picture to screen --------------------------------------------------
   project(x, y) { const p = this.gal.at(x, y, 0, this.pv ??= this.gal.tip.clone()).project(this.stage.cam), e = this.gal.at(x + this.sim.radius, y, 0, this.pw ??= this.gal.tip.clone()).project(this.stage.cam); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, r: Math.abs(e.x - p.x) / 2 * innerWidth } }
@@ -59,7 +59,7 @@ class Game {
   async go(c, how = 'open') {
     const s = this.sim, G = this.gal; if (this.moving) return; this.moving = true; document.body.classList.remove('day', 'walk'); this.ui.stack.slice().forEach(d => d.close()); this.mode = 'move'; this.input.lens = this.input.rake = this.input.retouch = false; this.input.down = false; G.mode = 'pull'; const ready = G.load(c); await Promise.all([wait(this.set.calm ? 200 : 750), ready]).catch(() => {}); await wait(0)
     G.museum = !!s.ended && how !== 'rule'; try { const g = await G.mount(c); s.setGuide(g); const sat = canvases[c].sitter; if (sat < 99 && s.staff(sat, 'awake') && how !== 'back') G.out = 1; if (how === 'open') s.open(c); else if (how === 'visit') s.visit(c); else if (how === 'back') { s.comeBack(); s.cells.set(this.stash); this.stash = null } else if (how === 'rule') s.commission(this.wantRule); G.upload(true) } catch (e) { console.error(e); this.ui.hint('That picture did not arrive. Check the connection and try again.', 6); this.moving = false; this.mode = 'done'; return }
-    G.inside = c === 15; document.body.classList.toggle('day', !!G.museum); await wait(this.set.calm ? 60 : 420); G.mode = 'work'; await wait(this.set.calm ? 60 : 500); this.mode = 'play'; this.moving = false; this.input.cell = this.input.device === 'keys' || this.input.device === 'pad' ? [s.width / 2, s.height / 2] : null; this.layout(); this.save(); this.story.enter(c)
+    G.inside = c === 15; document.body.classList.toggle('day', !!G.museum); await wait(this.set.calm ? 60 : 420); G.mode = 'work'; await wait(this.set.calm ? 60 : 500); this.mode = 'play'; this.moving = false; this.input.cell = this.input.device === 'keys' || this.input.device === 'pad' ? [s.width / 2, s.height / 2] : null; this.layout(); this.save(); this.story.enter(c); this.apron()
     if (how === 'back' && s.finish >= 1) G.out = 1; if (how === 'back' && s.finish >= 1) this.finished(s.canvas, true)
   }
   finished(c, quiet) {
@@ -72,7 +72,13 @@ class Game {
     this.ui.dialog({ title: ['Midnight', 'Midnight. Again', 'Midnight. Still'][n], fixed: true, body: [h('p', {}, `Everything on the trolley goes back for what you paid, ${num([...upgrades].reduce((a, u) => { if (u.board > 2) return a; let r = s.arr('ranks', u.id); const keep = r; for (; r > 0; r--) { s.setArr('ranks', u.id, r - 1); a += s.cost(u.id) } s.setArr('ranks', u.id, keep); return a }, 0) + s.lustre)} lustre in all, so tonight can be a different build. Everyone you have woken stays up.`), h('p', {}, `You turn up ${pages} loose pages of a notebook. What you spend them on lasts every night.`), n === 0 ? h('p', {}, 'There are three aprons on the hook now, and you can wear one.') : null], go: [['Start the next night', () => { this.turnOver() }]] })
   }
   async turnOver() {
-    const s = this.sim, c = s.canvas; s.midnight(); this.restocked = false; if (s.act === 3) this.audio.play('crack', { v: .9 }); this.story.once(['n_one', 'n_one', 'n_two', 'n_last'][s.nights] ?? 'n_one'); this.dim = 1; await wait(this.set.calm ? 100 : 900); await this.go(c + 1); this.dim = 0; this.audio.hush = false; this.ui.tab = 3; this.ui.trolley(); if (s.nights === 1) this.story.once('p_school')
+    const s = this.sim, c = s.canvas; this.wore = s.school; s.midnight(); this.restocked = false; if (s.act === 3) this.audio.play('crack', { v: .9 }); this.story.once(['n_one', 'n_one', 'n_two', 'n_last'][s.nights] ?? 'n_one'); this.dim = 1; await wait(this.set.calm ? 100 : 900); await this.go(c + 1); this.dim = 0; this.audio.hush = false; if (s.nights === 1) this.story.once('p_school'); await this.asked; this.ui.tab = 3; this.ui.trolley()
+  }
+  // Every night after the first starts with one of three aprons on. It is the
+  // biggest single choice in the game, so it is a question and not a button.
+  apron() {
+    const s = this.sim; if (s.act < 1 || s.school >= 0 || s.rule || s.ended || s.save_mark || this.asking || s.finish >= 1) return; this.asking = true
+    this.asked = new Promise(done => { const box = this.ui.dialog({ title: 'Which apron tonight?', wide: true, fixed: true, onclose: () => { this.asking = false; done() }, body: [h('p', {}, 'You can only wear one. It makes its own kind of work stronger, and opens tricks the others cannot use. Change your mind on the trolley whenever you like, for nothing.'), h('div', { class: 'two three' }, SCHOOLS.map((a, i) => h('button', { onclick: () => { this.act.school(i); box.close() } }, h('h3', {}, a[0]), h('small', {}, a[2]), i === this.wore ? h('small', { class: 'was' }, 'Last night’s') : null)))] }) })
   }
   ruleDone() { const s = this.sim, r = rules[s.rule - 1]; this.audio.run(8, 'celesta', .6); setTimeout(() => this.ui.dialog({ title: 'Commission finished', soft: true, fixed: true, bar: true, body: [h('p', {}, `${r.name}. Three pages, and a brass star on the wall.`)], go: [['Back to the gallery', () => { this.sim.leave(); this.save(); this.act.gallery() }]] }), 1800) }
   // --- everything a button can ask for ---------------------------------------

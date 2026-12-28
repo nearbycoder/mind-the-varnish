@@ -139,3 +139,11 @@ test('a hand that can only tap still finishes the sky', async () => {
   for (; n < 60 * 60 && !s.ended; n++) { s.left = s.total_dirt * .03; const on = n % 40 < 6; s.in_x = s.giant_x + (on ? 12 * Math.sin(n) : 160); s.in_y = s.giant_y + (on ? 12 * Math.cos(n * 1.7) : 90); s.in_down = on ? 1 : 0; s.step(1) }
   assert.equal(s.ended, 1, 'six frames down, thirty-four up, for a minute')
 })
+
+// Nobody is left scrubbing at a wall.
+const until = (s, clean, most, o = {}) => { const t0 = s.canvas_time; while (s.left > s.total_dirt * (1 - clean) && s.canvas_time - t0 < most) scrub(s, 5, { v: 520, amp: 180, ...o }); return s.canvas_time - t0 }
+test('a trolley far weaker than anybody’s still gets started on every picture', async () => { for (let c = 5; c < 19; c++) { const s = await start(c, c > 14 ? 3 : c > 9 ? 2 : 1); s.setArr('ranks', K.WRIST, 2 + c); give(s, 'AMMONIA', 'SPIRITS', 'GEL', 'TRAY'); s.lustre = 0; const t = until(s, .01, 220); assert.ok(t <= 170, `${canvases[c].title}: ${t.toFixed(0)}s`) } })
+test('grime only loosens under a working swab', async () => { const s = await start(12, 2); for (let i = 0; i < 200 * 60; i++) s.step(1); assert.equal(s.soak, 0); scrub(s, 20); assert.ok(s.soak > .5) })
+test('a strong trolley never meets the loosening', async () => { const s = await start(12, 2); for (const k of ['WRIST', 'SPIT']) s.setArr('ranks', K[k], 40); give(s, 'AMMONIA', 'SPIRITS', 'TRAY'); s.wear(0); scrub(s, 60, { v: 520, amp: 200 }); assert.equal(s.soak, 0) })
+test('a new picture starts firm, and a commission never loosens', async () => { const s = await start(12, 2); s.canvas_time = 100; scrub(s, 20); assert.ok(s.soak > 0); s.setGuide(await guide(13)); s.open(13); assert.equal(s.soak, 0); const t = await start(18, 3); t.ended = 1; t.setGuide(await guide(0)); assert.ok(t.commission(1)); t.canvas_time = 300; scrub(t, 10); assert.equal(t.soak, 0) })
+test('loosening does not flatter the numbers on the trolley', async () => { const s = await start(12, 2), a = s.measure(0), q = s.measure(9); s.soak = 3; assert.equal(s.measure(0), a); assert.ok(Math.abs(s.measure(9) / q - 8) < 1e-6) })

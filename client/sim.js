@@ -3,7 +3,7 @@
 import { abi, SIZE, K, upgrades, canvases, portraits, rules } from '../docs/play/js/layout.js'
 export { K, upgrades, canvases, portraits, rules }
 
-const G = abi.Game
+const G = abi.Game, FIRST_SAVED = 512
 export async function loadSim(url) {
   const bytes = await (await fetch(url)).arrayBuffer()
   const { instance } = await WebAssembly.instantiate(bytes, {})
@@ -81,7 +81,8 @@ export class Sim {
   importFields(fields) {
     const keep = this.f.slice()
     this.e.game_new(this.g); this.view()
-    if (!Array.isArray(fields) && !(fields instanceof Float64Array) || fields.length !== this.savedLength) { this.f.set(keep); return false }
+    // The first release saved one field fewer. The new one starts at nothing.
+    if (!Array.isArray(fields) && !(fields instanceof Float64Array) || fields.length !== this.savedLength && fields.length !== FIRST_SAVED) { this.f.set(keep); return false }
     for (let i = 0; i < fields.length; i++) this.f[i] = Number(fields[i])
     if (!this.e.game_sanitize(this.g)) { this.f.set(keep); return false }
     this.seen = 0; return true

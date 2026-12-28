@@ -72,7 +72,23 @@ pub fn hardness(g: Game) -> f64 {
     // Commissions are made for hands that have finished the campaign.
     if g.rule == RULE_EMPTY { return 20000.0 }
     if g.rule > 0.0 { return HARD[C_FOUNDER] * RULE_TOUGH[g.rule.to_u64()] }
-    HARD[g.canvas.to_u64()]
+    HARD[g.canvas.to_u64()] / (g.soak * 2.0f64.ln()).exp()
+}
+
+// Nobody is left scrubbing at a wall. Every picture has a quiet timetable:
+// one part in a hundred after a minute and a half, half of it after
+// fourteen, all of it after twenty. While the swab is working and the picture is
+// behind, the grime loosens, faster the further behind it is, until the
+// work catches up. A strong trolley is ahead of the timetable from the first
+// stroke and never meets any of this.
+pub const SOAK_MOST: f64 = 40.0
+const TIMETABLE: f64 = 1200.0
+pub fn loosen(mut g: Game) {
+    if g.rule > 0.0 || g.canvas_time < 25.0 || g.down <= 0.0 || g.in_retouch > 0.0 { return }
+    let due = lower(1.0, (1.8 * (g.canvas_time / TIMETABLE).ln()).exp())
+    let clean = upper(0.000001, 1.0 - g.left / upper(1.0, g.total_dirt))
+    let behind = (due / clean).ln() / 2.0f64.ln()
+    if behind > 0.0 { g.soak = lower(SOAK_MOST, g.soak + DT * lower(0.35, 0.07 * behind)) }
 }
 pub fn worth(c: u64) -> f64 { WORTH[c] }
 // Later canvases take longer, so what comes off them is richer. Rounds do not

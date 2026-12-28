@@ -30,6 +30,7 @@ pub fn open_canvas(mut g: Game, mut cells: [u8], guide: [u8], c: u64) {
     g.gilt = 0.0
     g.woke = 0.0
     g.canvas_time = 0.0
+    g.soak = 0.0
     g.foe_on = 0.0
     g.foe_timer = 14.0
     g.foe_hits = 0.0
@@ -467,6 +468,7 @@ pub fn step(mut g: Game, mut cells: [u8], guide: [u8]) {
     let from = g.event_count
     rake(mut g)
     if g.finish <= 0.0 {
+        loosen(mut g)
         hand(mut g, mut cells, guide)
         if has(g, TRAY) && g.down > 0.0 && g.in_retouch <= 0.0 && g.tick.to_u64() % 8 == 0 { g.solvent = best_bottle(g) }
         household(mut g, mut cells, guide)

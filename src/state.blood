@@ -166,6 +166,8 @@ pub struct Game {
     patches: [Patch; 6] = [Patch {}; 6]
     foe_hits: f64 = 0.0
     canvas_time: f64 = 0.0
+    // How many times the grime here has halved in toughness: see `loosen`
+    soak: f64 = 0.0
     save_mark: f64 = 0.0
     // Input, written by the host
     in_x: f64 = 0.0
