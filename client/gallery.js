@@ -20,6 +20,9 @@ function engraved(t) { const c = document.createElement('canvas'); c.width = 620
 
 function soft() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.45, 'rgba(255,255,255,.62)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c) }
 
+// Which layout a window gets: 'low' for a phone on its side, 'slim' for one held
+// upright, '' for the rest. style.css asks the same questions; never both at once.
+export const shape = (w, h) => w >= 480 && (h <= 480 || w <= 760 && h <= 560 && w > h) ? 'low' : w <= 760 ? 'slim' : ''
 export class Gallery {
   constructor(stage, sim, tex) {
     this.st = stage; this.sim = sim; this.tex = tex; this.group = new THREE.Group(); stage.scene.add(this.group)
@@ -114,14 +117,14 @@ export class Gallery {
   frameShot(dt, vw, vh) {
     const c = canvases[this.cur], w = c.w * CELL, h = c.h * CELL, [l, r, t, b] = this.inset, aw = Math.max(80, vw - l - r), ah = Math.max(80, vh - t - b), cam = this.st.cam
     const tan = Math.tan(cam.fov * Math.PI / 360), va = aw / ah, sideRoom = va > (w / h) * 1.32; let needW = w + 2 * FRAME_W + (sideRoom ? 1.45 : .16), needH = h + 2 * FRAME_W + (sideRoom ? .62 : this.perchTop ? .92 : .28)
-    if (vh <= 480) needH = h + 1.15 * FRAME_W // a short screen: let the frame run off, keep the picture
-    let dist = Math.max(needH / (2 * tan * ah / vh), needW / (2 * tan * cam.aspect * aw / vw)) / this.zoom, ex = this.x[this.cur], ey = this.y[this.cur] + (sideRoom ? -.12 : this.perchTop ? .30 : .03), ax = ex, ay = ey, ez = dist
+    const kind = shape(vw, vh); if (kind === 'low') needH = h + 1.15 * FRAME_W // a short screen: let the frame run off, keep the picture
+    let dist = Math.max(needH / (2 * tan * ah / vh), needW / (2 * tan * cam.aspect * aw / vw)) / this.zoom, ex = this.x[this.cur], ey = this.y[this.cur] + (shape(vw, vh) === 'low' ? .02 : sideRoom ? -.12 : this.perchTop ? .30 : .03), ax = ex, ay = ey, ez = dist
     let sx = (l - r) / vw, sy = (t - b) / vh
     if (this.mode === 'walk') { ex = this.walkX - 3.1; ez = 4.7; ey = 1.9; ax = this.walkX + 1.6; ay = 1.85; if (vw < vh) { let b = 0; this.x.forEach((x, i) => { if (Math.abs(x - this.walkX) < Math.abs(this.x[b] - this.walkX)) b = i }); ez = Math.max(4.2, (canvases[b].w * CELL + 2 * FRAME_W + .3) / (2 * tan * cam.aspect)); ex = this.walkX - .9; ax = this.walkX; ay = 1.6 } sx = sy = 0 }
     if (this.mode === 'pull') { ez = dist * 1.6; ey = 1.9; ex -= 1.9; ax += .9 }
     // Finished: step back and look down the wall at everything done so far.
     if (this.mode === 'admire') { const k = this.cur ? 1 : -1, near = Math.max(4.1, dist * 1.12); if (va > 1) { ex += k * near * .50; ez = near; ey = 1.62; ax -= k * .62; ay = Math.min(ay, 1.78) } else { ex += k * near * .24; ez = near * 1.12; ey = 1.7; ax -= k * .1 } }
-    if (this.mode === 'final') { const side = vw > 760 ? 1 : 0; ez = dist * (side ? 1.75 : 1.12); ex += side * (vh < 480 ? 1.1 : .55); ax = ex; ey = ay = side ? 1.95 : 1.42 }
+    if (this.mode === 'final') { const side = kind === 'slim' ? 0 : 1; ez = dist * (side ? 1.75 : 1.12); ex += side * (kind === 'low' ? 1.1 : .55); ax = ex; ey = ay = side ? 1.95 : 1.42 }
     if (this.push) { ez *= 1 - .16 * this.push; ey += .05 * this.push }
     if (this.cut) dt = Math.max(dt, .1); const k = this.cut ? 1e3 : this.mode === 'work' ? 3.4 : this.mode === 'admire' ? 1.5 : 2.2; this.cut = false; const s = this.st, sway = this.calm ? 0 : 1
     s.eye.set(damp(s.eye.x, ex + Math.sin(this.time * .21) * .03 * sway + (this.lx ?? 0), k, dt), damp(s.eye.y, ey + Math.sin(this.time * .17) * .02 * sway + (this.ly ?? 0), k, dt), damp(s.eye.z, ez, k, dt)); s.aim.set(damp(s.aim.x, ax, k, dt), damp(s.aim.y, ay, k, dt), 0)

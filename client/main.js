@@ -1,6 +1,6 @@
 import { loadSim, K, canvases, upgrades, rules } from './sim.js'
 import { Stage, TIERS } from './stage.js'
-import { Gallery, MIXES } from './gallery.js'
+import { shape, Gallery, MIXES } from './gallery.js'
 import { loadIndex, image, texture, setAniso } from './assets.js'
 import { setOrnament, CELL } from './easel.js'
 import { UI, h, num } from './ui.js'
@@ -45,7 +45,7 @@ class Game {
   // --- picture to screen --------------------------------------------------
   project(x, y) { const p = this.gal.at(x, y, 0, this.pv ??= this.gal.tip.clone()).project(this.stage.cam), e = this.gal.at(x + this.sim.radius, y, 0, this.pw ??= this.gal.tip.clone()).project(this.stage.cam); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, r: Math.abs(e.x - p.x) / 2 * innerWidth } }
   layout() {
-    const w = innerWidth, hh = innerHeight, slim = w <= 760, low = hh <= 480, T = this.ui.trolleyEl?.getBoundingClientRect(), th = this.ui.tools.offsetHeight || 60; document.documentElement.style.setProperty('--th', th + 'px'); const pb = document.getElementById('plaque')?.getBoundingClientRect().bottom ?? 0; document.documentElement.style.setProperty('--hb', Math.max(60, pb + 8) + 'px'); if (T && !slim) document.documentElement.style.setProperty('--tw', T.width + 'px'); let l = 0, r = 0, t = slim ? 104 : low ? 50 : 58, b = slim ? th + 96 : low ? 8 : 58; if (low) l = 60; if (T) slim ? b = T.height + 6 : r = T.width; if (this.mode === 'done') b = slim ? th + 150 : low ? 84 : th + 118; this.gal.inset = [l, r, t, b]
+    const w = innerWidth, hh = innerHeight, kind = shape(w, hh), slim = kind === 'slim', low = kind === 'low', T = this.ui.trolleyEl?.getBoundingClientRect(), th = this.ui.tools.offsetHeight || 60; document.documentElement.style.setProperty('--th', th + 'px'); const pb = document.getElementById('plaque')?.getBoundingClientRect().bottom ?? 0; document.documentElement.style.setProperty('--hb', Math.max(60, pb + 8) + 'px'); if (T && !slim) document.documentElement.style.setProperty('--tw', T.width + 'px'); let l = 0, r = 0, t = slim ? 104 : low ? 50 : 58, b = slim ? th + (hh <= 480 ? 14 : 96) : low ? 8 : 58; if (low) l = 60; if (T) slim ? b = T.height + 6 : r = T.width; if (this.mode === 'done') b = slim ? th + 150 : low ? 84 : th + 118; this.gal.inset = [l, r, t, b]
     document.body.classList.toggle('menu', !!this.ui.stack.length || !!T)
   }
   focusIn(el) { this.backTo ??= document.activeElement; if (this.input.device === 'keys' || this.input.device === 'pad') setTimeout(() => { const L = this.input.focusables(); (L.find(e => e.matches('.price.can')) ?? L.find(e => e.matches('.act')) ?? L.find(e => !e.matches('.x')) ?? L[0])?.focus({ preventScroll: true }) }, 30); this.layout() }
