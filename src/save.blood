@@ -1,0 +1,211 @@
+namespace sim
+
+// Saves. The host stores the leading fields of Game and a quarter-size copy
+// of the surface. Nothing it hands back is trusted: every value is bounded.
+
+pub const PACK_W: u64 = 128
+pub const PACK_BYTES: u64 = 131072
+
+fn sane(x: f64, lo: f64, hi: f64, other: f64) -> f64 { if x >= lo && x <= hi { x } else { other } }
+
+pub fn sanitize(mut g: Game) -> bool {
+    if g.version != 1.0 { return false }
+    g.lustre = sane(g.lustre, 0.0, CAP, 0.0)
+    g.night_lustre = sane(g.night_lustre, 0.0, CAP, 0.0)
+    g.total_lustre = sane(g.total_lustre, 0.0, CAP, 0.0)
+    g.pages = sane(g.pages, 0.0, 9999.0, 0.0).floor()
+    g.total_pages = sane(g.total_pages, 0.0, 9999.0, 0.0).floor()
+    g.nights = sane(g.nights, 0.0, 9999.0, 0.0).floor()
+    g.act = sane(g.act, 0.0, 3.0, 0.0).floor()
+    g.canvas = sane(g.canvas, 0.0, 18.0, 0.0).floor()
+    g.furthest = sane(g.furthest, 0.0, 18.0, 0.0).floor()
+    g.school = sane(g.school, -1.0, 2.0, -1.0).floor()
+    g.played = sane(g.played, 0.0, CAP, 0.0)
+    g.ended = sane(g.ended, 0.0, 1.0, 0.0).floor()
+    g.turn_seen = sane(g.turn_seen, 0.0, 1.0, 0.0).floor()
+    g.rule = sane(g.rule, 0.0, 8.0, 0.0).floor()
+    for i in 0..8u64 { g.medals[i] = sane(g.medals[i], 0.0, 1.0, 0.0).floor() }
+    for i in 0..UPGRADES {
+        let most = if i < COUNT { maximum(i) } else { 0.0 }
+        g.ranks[i] = sane(g.ranks[i], 0.0, most, 0.0).floor()
+        g.last_ranks[i] = sane(g.last_ranks[i], 0.0, most, 0.0).floor()
+    }
+    for i in 0..COUNT {
+        let r = rival(i)
+        if r > i.to_f64() && g.ranks[i] > 0.0 { g.ranks[r.to_u64()] = 0.0 }
+    }
+    for c in 0..CANVASES {
+        g.done[c] = sane(g.done[c], 0.0, 1.0, 0.0).floor()
+        g.found[c] = sane(g.found[c], 0.0, 1.0, 0.0).floor()
+        g.choice[c] = sane(g.choice[c], 0.0, 2.0, 0.0).floor()
+        g.dust[c] = sane(g.dust[c], 0.0, 1.0, 0.0)
+    }
+    for p in 0..PORTRAITS {
+        let s = g.staff[p]
+        g.staff[p] = Portrait {
+            awake: sane(s.awake, 0.0, 1.0, 0.0).floor()
+            post: sane(s.post, 0.0, 2.0, 0.0).floor()
+            x: sane(s.x, 0.0, 512.0, 100.0)
+            y: sane(s.y, 0.0, 512.0, 100.0)
+            canvas: sane(s.canvas, 0.0, 100000.0, 0.0).floor()
+            speed: sane(s.speed, 1.0, 2.0, 1.0)
+        }
+        if beside(g) > stools(g) { g.staff[p].post = 2.0 }
+    }
+    let bottle = sane(g.solvent, 0.0, 3.0, 0.0).floor()
+    g.solvent = if bottle > 0.0 && g.ranks[AMMONIA + bottle.to_u64() - 1] <= 0.0 { 0.0 } else { bottle }
+    g.mix = sane(g.mix, 0.0, 6.0, 0.0).floor()
+    if g.mix > 1.0 && g.ranks[FIZZ + g.mix.to_u64() - 2] <= 0.0 { g.mix = if has(g, GLASS) { 1.0 } else { 0.0 } }
+    g.stat_strokes = sane(g.stat_strokes, 0.0, CAP, 0.0)
+    g.stat_sweet = sane(g.stat_sweet, 0.0, CAP, 0.0)
+    g.stat_peel = sane(g.stat_peel, 0.0, CAP, 0.0)
+    g.stat_react = sane(g.stat_react, 0.0, CAP, 0.0)
+    g.stat_hand = sane(g.stat_hand, 0.0, CAP, 0.0)
+    g.stat_house = sane(g.stat_house, 0.0, CAP, 0.0)
+    let c = g.canvas.to_u64()
+    g.width = canvas_width(c)
+    g.height = canvas_height(c)
+    g.total_dirt = sane(g.total_dirt, 1.0, 900000000.0, 60000000.0)
+    g.left = sane(g.left, 0.0, 900000000.0, g.total_dirt)
+    g.face_total = sane(g.face_total, 0.0, 900000000.0, 0.0)
+    g.face_left = sane(g.face_left, 0.0, 900000000.0, g.face_total)
+    g.woke = sane(g.woke, 0.0, 1.0, 0.0).floor()
+    g.finish = if sane(g.finish, 0.0, 1.0, 0.0) >= 1.0 { 1.0 } else { 0.0 }
+    g.gilt = sane(g.gilt, 0.0, 1.0, 0.0)
+    g.foe_hits = sane(g.foe_hits, 0.0, 9999.0, 0.0).floor()
+    g.canvas_time = sane(g.canvas_time, 0.0, CAP, 0.0)
+    for k in 0..PATCHES {
+        let p = g.patches[k]
+        let far = 1400.0
+        g.patches[k] = Patch {
+            state: sane(p.state, 0.0, 4.0, 0.0).floor()
+            angle: sane(p.angle, -10.0, 10.0, 0.0)
+            from: sane(p.from, -far, far, 0.0)
+            to: sane(p.to, -far, far, 0.0)
+            front: sane(p.front, -far, far, 0.0)
+            tab_x: sane(p.tab_x, 0.0, 512.0, 100.0)
+            tab_y: sane(p.tab_y, 0.0, 512.0, 100.0)
+            half: sane(p.half, 0.0, 512.0, 20.0)
+        }
+        if g.patches[k].state == 3.0 { g.patches[k].state = 2.0 }
+    }
+    g.pulling = -1.0
+    g.streak = 1.0
+    refresh(mut g)
+    true
+}
+
+// Average 4 by 4 blocks. Fine grime comes back as an even film, which is
+// close enough, and a save stays under a hundred kilobytes.
+pub fn pack(cells: [u8], mut out: [u8]) {
+    for plane in 0..2u64 {
+        for y in 0..PACK_W {
+            for x in 0..PACK_W {
+                for l in 0..4u64 {
+                    let sum: u64 = 0
+                    for k in 0..16u64 {
+                        sum += cells[plane * PLANE + at(x * 4 + k % 4, y * 4 + k / 4) + l].to_u64()
+                    }
+                    out[plane * 65536 + (y * PACK_W + x) * 4 + l] = ((sum + 8) / 16).to_u8()
+                }
+            }
+        }
+    }
+}
+
+pub fn unpack(mut g: Game, mut cells: [u8], guide: [u8], data: [u8]) {
+    let c = g.canvas.to_u64()
+    for plane in 0..2u64 {
+        for y in 0..STRIDE {
+            for x in 0..STRIDE {
+                let from = plane * 65536 + ((y / 4) * PACK_W + x / 4) * 4
+                for l in 0..4u64 { cells[plane * PLANE + at(x, y) + l] = data[from + l] }
+            }
+        }
+    }
+    // Films have hard edges, so rebuild them from the picture's own map.
+    for y in 0..g.height.to_u64() {
+        for x in 0..g.width.to_u64() {
+            let i = at(x, y)
+            let zone = guide[i + 2].to_u64()
+            let p = if zone == REGION_AUGUSTA && !is_dual(c) { 6 } else { patch_of(g, c, zone, x) }
+            if p >= 1 && p <= 6 {
+                let film = g.patches[p - 1]
+                let s = x.to_f64() * film.angle.cos() + y.to_f64() * film.angle.sin()
+                let there = film.state > 0.0 && film.state < 4.0 && s >= film.front
+                if !there { cells[i + 3] = 0 } else if cells[i + 3].to_u64() > 0 { cells[i + 3] = 255 }
+            } else if !is_dual(c) { cells[i + 3] = 0 }
+        }
+    }
+    recount(mut g, cells, guide)
+    for i in 0..64u64 { g.rows[i] = 1.0 }
+}
+
+// Finished canvases can be taken down again to look for Augusta. The one on
+// the easel is put aside whole.
+pub fn put_aside(mut to: Game, from: Game) {
+    to.canvas = from.canvas
+    to.width = from.width
+    to.height = from.height
+    to.total_dirt = from.total_dirt
+    to.left = from.left
+    to.face_total = from.face_total
+    to.face_left = from.face_left
+    to.woke = from.woke
+    to.finish = from.finish
+    to.gilt = from.gilt
+    to.foe_hits = from.foe_hits
+    to.canvas_time = from.canvas_time
+    to.meet = from.meet
+    for k in 0..PATCHES { to.patches[k] = from.patches[k] }
+}
+
+pub fn visit(mut g: Game, mut stash: Game, mut cells: [u8], guide: [u8], c: u64) -> bool {
+    if c >= CANVASES || g.done[c] <= 0.0 || g.found[c] > 0.0 || !raking_ready(g) || is_dual(c) { return false }
+    put_aside(mut stash, g)
+    let kept = g.choice[c]
+    open_canvas(mut g, mut cells, guide, c)
+    g.choice[c] = kept
+    for y in 0..STRIDE {
+        for x in 0..STRIDE {
+            let i = at(x, y)
+            cells[i] = 0
+            cells[i + 1] = 0
+            cells[i + 2] = 0
+            if guide[i + 2].to_u64() != REGION_AUGUSTA { cells[i + 3] = 0 }
+            cells[PLANE + i + 3] = 0
+        }
+    }
+    // Only Augusta's cover is still on. The other films went long ago.
+    for k in 0..PATCHES { if k + 1 != augusta_patch(c) { g.patches[k].state = 0.0 } }
+    g.left = 0.0
+    g.woke = 1.0
+    g.finish = 0.0
+    g.save_mark = 1.0
+    true
+}
+
+pub fn come_back(mut g: Game, stash: Game) {
+    put_aside(mut g, stash)
+    g.save_mark = 0.0
+    g.pulling = -1.0
+    for i in 0..64u64 { g.rows[i] = 1.0 }
+}
+
+// Time away: the household keeps up its rounds, up to a limit.
+pub fn offline(mut g: Game, seconds: f64) -> f64 {
+    let cap = if has(g, N_BELL) { 36000.0 } else { 14400.0 }
+    let t = bound(seconds, 0.0, cap)
+    if !(t > 60.0) { return 0.0 }
+    let hung: f64 = 0.0
+    for c in 0..CANVASES { hung += g.done[c] }
+    if hung <= 0.0 { return 0.0 }
+    let before = g.lustre
+    // A quarter of the usual pace: they do stop for gossip.
+    let left = t * 0.25
+    while left > 0.0 {
+        let _ = rounds(mut g, lower(left, 2.0))
+        left -= 2.0
+    }
+    g.lustre - before
+}

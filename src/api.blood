@@ -1,0 +1,104 @@
+namespace sim
+
+// The C ABI. Everything the browser can ask of the game is in this file.
+
+@export("game_new")
+pub fn game_new(mut g: Game) {
+    g = Game {}
+    g.streak = 1.0
+}
+
+@export("game_open")
+pub fn game_open(mut g: Game, mut cells: [u8], guide: [u8], c: u32) {
+    open_canvas(mut g, mut cells, guide, bound(c.to_f64(), 0.0, 18.0).to_u64())
+}
+
+@export("game_step")
+pub fn game_step(mut g: Game, mut cells: [u8], guide: [u8], ticks: u32) {
+    let n = if ticks > 20 { 20u64 } else { ticks.to_u64() }
+    for _i in 0..n { step(mut g, mut cells, guide) }
+}
+
+@export("game_buy")
+pub fn game_buy(mut g: Game, id: u32) -> u32 { if buy(mut g, id.to_u64()) { 1 } else { 0 } }
+
+@export("game_blocked")
+pub fn game_blocked(g: Game, id: u32) -> f64 { blocked_by(g, id.to_u64()) }
+
+@export("game_cost")
+pub fn game_cost(g: Game, id: u32) -> f64 { if id.to_u64() < COUNT { cost_of(g, id.to_u64()) } else { 0.0 } }
+
+@export("game_school")
+pub fn game_school(mut g: Game, school: f64) { change_school(mut g, school) }
+
+@export("game_give_back")
+pub fn game_give_back(mut g: Game, id: u32) { put_back(mut g, id.to_u64()) }
+
+@export("game_post")
+pub fn game_post(mut g: Game, p: u32, post: f64) -> u32 { if set_post(mut g, p.to_u64(), post) { 1 } else { 0 } }
+
+@export("game_feeling")
+pub fn game_feeling(g: Game, a: u32, b: u32) -> f64 { if has(g, TRUCE) && a != b { 1.0 } else { feeling(a.to_u64(), b.to_u64()) } }
+
+@export("game_choose")
+pub fn game_choose(mut g: Game, cells: [u8], guide: [u8], pick: f64) -> u32 { if choose(mut g, cells, guide, pick) { 1 } else { 0 } }
+
+@export("game_rehang")
+pub fn game_rehang(mut g: Game, c: u32) -> u32 { if rehang(mut g, c.to_u64()) { 1 } else { 0 } }
+
+@export("game_midnight")
+pub fn game_midnight(mut g: Game) -> u32 { if midnight(mut g) { 1 } else { 0 } }
+
+@export("game_restock")
+pub fn game_restock(mut g: Game) -> f64 { restock(mut g) }
+
+@export("game_midnight_pages")
+pub fn game_midnight_pages(g: Game) -> f64 { midnight_pages(g) }
+
+@export("game_commission")
+pub fn game_commission(mut g: Game, mut cells: [u8], guide: [u8], rule: f64) -> u32 { if begin_commission(mut g, mut cells, guide, rule) { 1 } else { 0 } }
+
+@export("game_leave")
+pub fn game_leave(mut g: Game) { leave_commission(mut g) }
+
+@export("game_visit")
+pub fn game_visit(mut g: Game, mut stash: Game, mut cells: [u8], guide: [u8], c: u32) -> u32 { if visit(mut g, mut stash, mut cells, guide, c.to_u64()) { 1 } else { 0 } }
+
+@export("game_return")
+pub fn game_return(mut g: Game, stash: Game) { come_back(mut g, stash) }
+
+@export("game_sanitize")
+pub fn game_sanitize(mut g: Game) -> u32 { if sanitize(mut g) { 1 } else { 0 } }
+
+@export("game_pack")
+pub fn game_pack(cells: [u8], mut out: [u8]) { pack(cells, mut out) }
+
+@export("game_unpack")
+pub fn game_unpack(mut g: Game, mut cells: [u8], guide: [u8], data: [u8]) { unpack(mut g, mut cells, guide, data) }
+
+@export("game_offline")
+pub fn game_offline(mut g: Game, seconds: f64) -> f64 { offline(mut g, seconds) }
+
+// Numbers for the trolley: 0 lift, 1 swab radius, 2 swab hold, 3 reaction
+// lift, 4 household lift, 5 streak limit, 6 lustre factor, 7 stools,
+// 8 hand lustre per cell, 9 lift ratio against this canvas.
+@export("game_measure")
+pub fn game_measure(g: Game, what: u32) -> f64 {
+    match what {
+        0 => hand_power(g),
+        1 => swab_radius(g),
+        2 => swab_hold(g),
+        3 => reaction_power(g),
+        4 => house_power(g),
+        5 => streak_limit(g),
+        6 => lustre_factor(g),
+        7 => stools(g),
+        8 => lustre_factor(g) * (g.ranks[EYE] * 0.30010459245033816).exp() * (g.ranks[MASTER] * 0.4054651081081644).exp(),
+        9 => hand_power(g) / hardness(g),
+        10 => finds(g),
+        11 => windows_open(g),
+        12 => places(g),
+        13 => places_used(g),
+        _ => 0.0
+    }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "mind-the-varnish",
+  "version": "1.0.0",
+  "description": "A browser incremental game about picture conservation. Made with Blood and WebAssembly.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "bash tools/build.sh",
+    "check": "bash tools/build.sh check && npm test",
+    "test": "node --test tests/*.test.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "homepage": "https://nearbycoder.github.io/mind-the-varnish/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nearbycoder/mind-the-varnish.git"
+  },
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "^6.0.1",
+    "@fontsource/im-fell-english": "^6.0.0",
+    "axe-core": "^4.14.1",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0"
+  }
+}

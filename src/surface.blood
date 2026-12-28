@@ -1,0 +1,484 @@
+namespace sim
+
+// The painted surface. `cells` holds two planes of four bytes per cell:
+// soot, nicotine, varnish, overpaint; then wet, bloom, reaction, loss.
+// `guide` is made from the picture: brush direction, crackle, zone, face.
+
+// Regions 1 to 5 are overpaint patches, 6 is Augusta, 8 is lost paint.
+pub const REGION_AUGUSTA: u64 = 6
+pub const REGION_LOSS: u64 = 8
+
+// Who is doing the lifting decides which multipliers pay.
+pub const BY_HAND: u64 = 0
+pub const BY_REACTION: u64 = 1
+pub const BY_HOUSE: u64 = 2
+
+@derive(Copy)
+pub struct Rub {
+    ax: f64
+    ay: f64
+    bx: f64
+    by: f64
+    r: f64
+    power: f64
+    // 0 to 3 for a bottle, 4 for bare hands that take whatever is on top.
+    solvent: u64 = 4
+    who: u64 = 0
+    wet: f64 = 0.0
+    react: f64 = 0.0
+    grain: bool = false
+}
+
+@inline
+pub fn at(x: u64, y: u64) -> u64 { (y * STRIDE + x) * 4 }
+
+pub fn touch_rows(mut g: Game, y0: f64, y1: f64) {
+    let a = index(y0 / 8.0, 64)
+    let b = index(y1 / 8.0, 64)
+    for i in a..=b { g.rows[i] = 1.0 }
+}
+
+// Which film a cell belongs to. A second picture comes off in three strips.
+@inline
+pub fn patch_of(g: Game, c: u64, zone: u64, x: u64) -> u64 {
+    if zone >= 1 && zone <= 5 { return zone }
+    if is_dual(c) && g.choice[c] == 2.0 { return 1 + (x * 3) / g.width.to_u64() }
+    0
+}
+
+// Fill the easel with a fresh, filthy canvas.
+pub fn soil(mut g: Game, mut cells: [u8], guide: [u8], c: u64) {
+    let w = WIDTHS[c].to_u64()
+    let h = HEIGHTS[c].to_u64()
+    g.width = WIDTHS[c]
+    g.height = HEIGHTS[c]
+    let total: f64 = 0.0
+    let face: f64 = 0.0
+    let seed = 40 + c * 17
+    let dual = is_dual(c)
+    let lossy = needs_retouch(c)
+    for y in 0..h {
+        for x in 0..w {
+            let i = at(x, y)
+            let fx = x.to_f64()
+            let fy = y.to_f64()
+            let broad = noise(fx / 90.0, fy / 90.0, seed)
+            let mid = noise(fx / 26.0, fy / 26.0, seed + 1)
+            let fine = chance(x, y, seed + 2)
+            // Grime gathers at the bottom and in the corners of a frame.
+            let ex = upper(0.0, (fx / g.width - 0.5).abs() * 2.0 - 0.55)
+            let ey = upper(0.0, (fy / g.height - 0.5).abs() * 2.0 - 0.55)
+            let edge = 1.0 + 0.8 * (ex + ey)
+            let blotch = 0.55 + 0.6 * broad + 0.35 * mid + 0.1 * fine
+            let crack = guide[i + 1].to_f64() / 255.0
+            let soot = bound(SOOTS[c] * blotch * edge + crack * 0.18, 0.05, 1.0)
+            let nic = bound(NICOTINES[c] * (0.7 + 0.6 * mid) * (0.9 + 0.2 * edge), 0.0, 1.0)
+            let var = bound(VARNISHES[c] * (0.8 + 0.4 * broad + 0.08 * fine), 0.0, 1.0)
+            let zone = guide[i + 2].to_u64()
+            let covered = dual || zone >= 1 && zone <= REGION_AUGUSTA
+            let lost = lossy && zone == REGION_LOSS
+            cells[i] = (soot * 255.0).to_u8()
+            cells[i + 1] = (nic * 255.0).to_u8()
+            cells[i + 2] = (var * 255.0).to_u8()
+            cells[i + 3] = if covered { 255 } else { 0 }
+            let j = PLANE + i
+            cells[j] = 0
+            cells[j + 1] = 0
+            cells[j + 2] = 0
+            cells[j + 3] = if lost { 255 } else { 0 }
+            let dirt = cells[i].to_f64() + cells[i + 1].to_f64() + cells[i + 2].to_f64()
+            total += dirt
+            if covered && !dual && zone != REGION_AUGUSTA { total += 255.0 }
+            if lost { total += 255.0 }
+            if guide[i + 3].to_u64() > 128 { face += dirt }
+        }
+    }
+    g.total_dirt = total
+    g.left = total
+    g.face_total = face
+    g.face_left = face
+    for i in 0..64u64 { g.rows[i] = 1.0 }
+}
+
+// What the canvas still owes. Used after loading and by the tests.
+pub fn recount(mut g: Game, cells: [u8], guide: [u8]) {
+    let c = g.canvas.to_u64()
+    let left: f64 = 0.0
+    let face: f64 = 0.0
+    for y in 0..g.height.to_u64() {
+        for x in 0..g.width.to_u64() {
+            let i = at(x, y)
+            let j = PLANE + i
+            let dirt = cells[i].to_f64() + cells[i + 1].to_f64() + cells[i + 2].to_f64()
+            left += dirt + cells[j + 1].to_f64() + cells[j + 3].to_f64()
+            if counts_overpaint(g, c, guide[i + 2].to_u64()) { left += cells[i + 3].to_f64() }
+            if guide[i + 3].to_u64() > 128 { face += dirt }
+        }
+    }
+    g.left = left
+    g.face_left = face
+}
+
+@inline
+pub fn counts_overpaint(g: Game, c: u64, zone: u64) -> bool {
+    if is_dual(c) { return g.choice[c] == 2.0 }
+    zone != REGION_AUGUSTA
+}
+
+// Draw one capsule of cleaning across the surface and return what it lifted,
+// in full-strength cell units weighted by layer value.
+pub fn rub(mut g: Game, mut cells: [u8], guide: [u8], p: Rub) -> f64 {
+    let c = g.canvas.to_u64()
+    let w = g.width
+    let h = g.height
+    let r = upper(p.r, 1.5)
+    let x0 = bound(lower(p.ax, p.bx) - r, 0.0, w - 1.0)
+    let x1 = bound(upper(p.ax, p.bx) + r, 0.0, w - 1.0)
+    let y0 = bound(lower(p.ay, p.by) - r, 0.0, h - 1.0)
+    let y1 = bound(upper(p.ay, p.by) + r, 0.0, h - 1.0)
+    if upper(p.ax, p.bx) < -r || lower(p.ax, p.bx) > w + r { return 0.0 }
+    if upper(p.ay, p.by) < -r || lower(p.ay, p.by) > h + r { return 0.0 }
+    let dx = p.bx - p.ax
+    let dy = p.by - p.ay
+    let len2 = dx * dx + dy * dy
+    let moved = len2.sqrt()
+    let ux = if moved > 0.05 { dx / moved } else { 0.0 }
+    let uy = if moved > 0.05 { dy / moved } else { 0.0 }
+    let tick = g.tick.to_u64()
+    let hard = 1.0 / hardness(g)
+    let retouch = p.who == BY_HAND && g.in_retouch > 0.0
+    let spotted = g.spot_time > 0.0
+    let value: f64 = 0.0
+    let sum_align: f64 = 0.0
+    let seen: f64 = 0.0
+    let gone: f64 = 0.0
+    let gone_face: f64 = 0.0
+    let bloomed: f64 = 0.0
+    let tops: [f64; 4] = [0.0; 4]
+    let blocked: f64 = 0.0
+    let sound: f64 = 0.0
+    let r2 = r * r
+    touch_rows(mut g, y0, y1)
+    for y in y0.to_u64()..=y1.to_u64() {
+        let py = y.to_f64() - p.ay
+        for x in x0.to_u64()..=x1.to_u64() {
+            let px = x.to_f64() - p.ax
+            let t = if len2 > 0.0 { bound((px * dx + py * dy) / len2, 0.0, 1.0) } else { 0.0 }
+            let ox = px - t * dx
+            let oy = py - t * dy
+            let d2 = ox * ox + oy * oy
+            if d2 >= r2 { continue }
+            let i = at(x, y)
+            let j = PLANE + i
+            let soft = lower(1.0, 1.9 * (1.0 - d2 / r2))
+            let rnd = chance(x, y, tick)
+            // Brush direction comes in as half a turn over 0 to 255.
+            let fit: f64 = 0.5
+            if moved > 0.05 {
+                let a = guide[i].to_f64() * (PI / 255.0)
+                let dot = (a.cos() * ux + a.sin() * uy).abs()
+                fit = dot * dot
+            }
+            sum_align += fit
+            seen += 1.0
+            if retouch {
+                let lost = cells[j + 3].to_f64()
+                if lost <= 0.0 {
+                    sound += 1.0
+                } else if cells[i].to_f64() + cells[i + 1].to_f64() + cells[i + 2].to_f64() < 40.0 {
+                    let fill = (p.power * soft * (0.35 + 1.3 * fit) + rnd).floor()
+                    let n = lower(lost, fill)
+                    cells[j + 3] = (lost - n).to_u8()
+                    gone += n
+                    value += n * 2.2
+                }
+                continue
+            }
+            if p.wet > 0.0 {
+                let wet = lower(255.0, cells[j].to_f64() + p.wet * soft)
+                cells[j] = wet.to_u8()
+            }
+            if p.react > 0.0 {
+                let heat = lower(255.0, cells[j + 2].to_f64() + p.react * soft * (0.4 + rnd))
+                cells[j + 2] = heat.to_u8()
+            }
+            let budget = p.power * soft * hard
+            if moved > 0.05 {
+                // How much of the swab's travel crosses this very cell, so a
+                // fast stroke leaves one even swath and not a row of dabs.
+                let along = px * ux + py * uy
+                let off = px * uy - py * ux
+                let half = upper(0.5, (r2 - off * off).sqrt())
+                let over = upper(0.0, lower(moved, along + half) - upper(0.0, along - half))
+                budget *= over / moved + over / (2.0 * half)
+            }
+            // It is the stroke that cleans. A swab left resting does little.
+            if p.who == BY_HAND { budget *= lower(1.0, 0.3 + moved * 0.25) }
+            if p.grain { budget *= 0.5 + g.grain * fit }
+            if spotted {
+                let sx = x.to_f64() - g.spot_x
+                let sy = y.to_f64() - g.spot_y
+                if sx * sx + sy * sy < g.spot_r * g.spot_r { budget *= 2.5 }
+            }
+            // Grime in the cracks is slower to come out.
+            budget *= 1.0 - guide[i + 1].to_f64() * 0.0022
+            let bare = true
+            let on_face = guide[i + 3].to_u64() > 128
+            for l in 0..4u64 {
+                let have = cells[i + l].to_f64()
+                if have <= 0.0 { continue }
+                if bare { tops[l] += 1.0 }
+                bare = false
+                if budget <= 0.0 { break }
+                // Films come off by peeling. Gel is the slow way through.
+                let bite: f64 = if p.solvent < 4 { affinity(p.solvent, l) } else if l == OVERPAINT { 0.0 } else { 0.62 }
+                if l == OVERPAINT && guide[i + 2].to_u64() == REGION_AUGUSTA { bite = 0.0 }
+                if l == OVERPAINT && is_dual(c) && g.choice[c] != 2.0 { break }
+                if bite < 0.045 {
+                    blocked += 1.0
+                    break
+                }
+                // Whole units come off, and the dice round fairly, so slow
+                // work still adds up.
+                let n = lower(have, (budget * bite + rnd).floor())
+                if n > 0.0 {
+                    cells[i + l] = (have - n).to_u8()
+                    gone += n
+                    value += n * layer_value(l)
+                    if on_face && l < OVERPAINT { gone_face += n }
+                    budget -= n / bite
+                }
+                if have - n > 6.0 { break }
+            }
+            // Bloom is the haze left by rubbing bare paint with something
+            // too strong. Anything mild takes it away again.
+            let haze = cells[j + 1].to_f64()
+            if haze > 0.0 && (p.solvent == 0 || p.who != BY_HAND) {
+                let n = lower(haze, 6.0 + 20.0 * soft * rnd)
+                cells[j + 1] = (haze - n).floor().to_u8()
+                gone += haze - (haze - n).floor()
+            } else if bare && p.who == BY_HAND && p.solvent >= 2 && p.solvent < 4 && g.ranks[FORGIVE] <= 0.0 {
+                let left_over = lower(110.0, haze + 5.0 * soft * rnd)
+                if left_over > haze {
+                    let n = left_over.floor()
+                    cells[j + 1] = n.to_u8()
+                    bloomed += n - haze.floor()
+                }
+            }
+        }
+    }
+    g.left = upper(0.0, g.left - gone + bloomed)
+    g.face_left = upper(0.0, g.face_left - gone_face)
+    if p.who == BY_HAND {
+        if seen > 0.0 { g.align = sum_align / seen }
+        let top = 4u64
+        let most: f64 = 0.0
+        for l in 0..4u64 {
+            if tops[l] > most {
+                most = tops[l]
+                top = l
+            }
+        }
+        g.top_layer = if most < seen * 0.12 { 4.0 } else { top.to_f64() }
+        g.wrong = if seen > 0.0 { blocked / seen } else { 0.0 }
+        if bloomed > 40.0 { emit(mut g, EV_BLOOM, p.bx, p.by, bloomed) }
+        if retouch && seen > 0.0 && sound > seen * 0.55 { g.pigment = lower(1.0, g.pigment + 0.05) }
+    }
+    value / 255.0
+}
+
+// Every recipe burns at its own strength. Fizz does most of its work by
+// popping, so its body is mild; the rest rise with the price.
+const MIX_HEAT: [f64; 7] = [1.0, 2.0, 1.6, 6.0, 9.0, 7.5, 3.4]
+
+// One pass over an eighth of the surface: evaporation, soaking, reactions
+// and, in the garden, drifting mist. Rows are interleaved so nothing bands.
+pub fn weather(mut g: Game, mut cells: [u8], guide: [u8]) -> f64 {
+    let w = g.width.to_u64()
+    let h = g.height.to_u64()
+    let c = g.canvas.to_u64()
+    let phase = g.tick.to_u64() % 8
+    let tick = g.tick.to_u64()
+    let value: f64 = 0.0
+    let gone: f64 = 0.0
+    let gone_face: f64 = 0.0
+    let live: f64 = 0.0
+    let hard = 1.0 / hardness(g)
+    let dry = 7.0 / (1.0 + 0.4 * g.ranks[FUME])
+    let soak = 5.0 * g.ranks[SOAK] * (1.0 + 0.15 * g.ranks[SPIT]) * lift_power(g) * hard
+    let mix = g.mix.to_u64()
+    let heat = reaction_power(g) * hard * MIX_HEAT[mix]
+    let fan: f64 = if working(g, 2) { 1.5 } else { 1.0 }
+    let spread = lower(0.98, (0.80 + 0.035 * g.ranks[SPREAD]) * if fan > 1.0 { 1.06 } else { 1.0 })
+    let cool = (if has(g, HOTPLATE) { 8.0 } else if has(g, COLDBATH) { 2.2 } else { 4.0 }) * if mix == 5 { 0.4 } else { 1.0 }
+    let vigour: f64 = if has(g, HOTPLATE) { 3.0 } else if has(g, COLDBATH) { 0.8 } else { 1.0 }
+    let third = has(g, THIRD)
+    let y = phase
+    while y < h {
+        let busy = false
+        for x in 0..w {
+            let i = at(x, y)
+            let j = PLANE + i
+            let wet = cells[j].to_f64()
+            let react = cells[j + 2].to_f64()
+            if wet <= 0.0 && react <= 0.0 { continue }
+            busy = true
+            let rnd = chance(x, y, tick)
+            let bite: f64 = 0.0
+            if wet > 0.0 {
+                let evap = if c == C_GARDEN { dry * 0.6 } else { dry }
+                cells[j] = upper(0.0, wet - evap - rnd).to_u8()
+                if soak > 0.0 { bite += soak * wet / 255.0 }
+            }
+            if react > 0.0 {
+                live += 1.0
+                bite += heat * (0.3 + 0.7 * react / 255.0) * vigour
+                let next = react - cool * (0.5 + rnd)
+                // Where a reaction goes next depends on what was mixed.
+                let nx = x
+                let ny = y
+                let pick = hash(x, y, tick + 9) % 8
+                let ddx = [2u64, 3, 2, 1, 0, 1, 2, 2][pick]
+                let ddy = [1u64, 2, 3, 2, 2, 1, 1, 3][pick]
+                let keep = spread
+                let go = true
+                if mix == 2 {
+                    // Fizz stays put and pops.
+                    go = third
+                    if rnd > 0.9994 { emit(mut g, EV_POP, x.to_f64(), y.to_f64(), react) }
+                } else if mix == 3 {
+                    // Weep runs down the picture.
+                    ddy = 3
+                    ddx = if pick < 6 { 2 } else { ddx }
+                } else if mix == 5 && !third {
+                    go = false
+                }
+                nx = x + ddx * 2
+                ny = y + ddy * 2
+                if go && nx >= 4 && ny >= 4 && nx - 4 < w && ny - 4 < h {
+                    let n = at(nx - 4, ny - 4)
+                    let there = cells[PLANE + n + 2].to_f64()
+                    let give = react * keep
+                    if mix == 4 {
+                        // Creep follows the crackle and starves elsewhere.
+                        give = react * (0.55 + 0.5 * guide[n + 1].to_f64() / 255.0)
+                    }
+                    if mix == 6 {
+                        // Smoulder feeds on grime: more fuel, more fire.
+                        let fuel = cells[n].to_f64() + cells[n + 1].to_f64()
+                        give = if fuel > 14.0 { lower(255.0, react * 1.02 + 4.0) } else { react * 0.5 }
+                    }
+                    if give > there { cells[PLANE + n + 2] = lower(255.0, give).to_u8() }
+                }
+                cells[j + 2] = upper(0.0, next).to_u8()
+            }
+            let budget = bite
+            for l in 0..4u64 {
+                if budget <= 0.0 { break }
+                let have = cells[i + l].to_f64()
+                if have <= 0.0 { continue }
+                if l == OVERPAINT {
+                    let film = guide[i + 2].to_u64() == REGION_AUGUSTA
+                    if film || !counts_overpaint(g, c, 0) || mix < 4 { break }
+                    budget *= 0.5
+                }
+                let n = lower(have, (budget + rnd).floor())
+                if n > 0.0 {
+                    cells[i + l] = (have - n).to_u8()
+                    gone += n
+                    value += n * layer_value(l)
+                    if l < OVERPAINT && guide[i + 3].to_u64() > 128 { gone_face += n }
+                    budget -= n
+                }
+                if have - n > 2.0 { break }
+            }
+            if cells[j + 1].to_f64() > 0.0 && react > 0.0 {
+                let haze = cells[j + 1].to_f64()
+                let after = upper(0.0, haze - 12.0)
+                cells[j + 1] = after.to_u8()
+                gone += haze - after
+            }
+        }
+        if busy { touch_rows(mut g, y.to_f64() - 4.0, y.to_f64() + 4.0) }
+        y += 8
+    }
+    g.left = upper(0.0, g.left - gone)
+    g.face_left = upper(0.0, g.face_left - gone_face)
+    g.react_live = g.react_live * 0.9 + live * 0.1
+    value / 255.0
+}
+
+// Even-odd fill of a closed stroke: everything inside loosens at once.
+pub fn fill_loop(mut g: Game, mut cells: [u8], guide: [u8], first: u64, count: u64, power: f64) -> f64 {
+    let y0 = g.height
+    let y1: f64 = 0.0
+    for k in 0..count {
+        let y = g.trail_y[(first + k) % 64]
+        y0 = lower(y0, y)
+        y1 = upper(y1, y)
+    }
+    y0 = bound(y0, 0.0, g.height - 1.0)
+    y1 = bound(y1, 0.0, g.height - 1.0)
+    let value: f64 = 0.0
+    let y = y0.floor()
+    while y <= y1 {
+        // Collect crossings for this row, then clean between pairs.
+        let xs: [f64; 16] = [0.0; 16]
+        let n = 0u64
+        for k in 0..count {
+            let a = (first + k) % 64
+            let b = (first + (k + 1) % count) % 64
+            let ya = g.trail_y[a]
+            let yb = g.trail_y[b]
+            if ya <= y && yb > y || yb <= y && ya > y {
+                if n < 16 {
+                    xs[n] = g.trail_x[a] + (y - ya) / (yb - ya) * (g.trail_x[b] - g.trail_x[a])
+                    n += 1
+                }
+            }
+        }
+        for a in 0..n {
+            for b in a + 1..n {
+                if xs[b] < xs[a] {
+                    let hold = xs[a]
+                    xs[a] = xs[b]
+                    xs[b] = hold
+                }
+            }
+        }
+        let k = 0u64
+        while k + 1 < n {
+            value += rub(mut g, mut cells, guide, Rub { ax: xs[k], ay: y, bx: xs[k + 1], by: y, r: 3.0, power, who: BY_HOUSE })
+            k += 2
+        }
+        y += 3.0
+    }
+    value
+}
+
+// Sweep away the last specks once a canvas is as good as clean.
+pub fn finish_sweep(mut g: Game, mut cells: [u8], from: f64, to: f64) {
+    let c = g.canvas.to_u64()
+    let w = g.width.to_u64()
+    let x0 = index(from, w)
+    let x1 = index(to, w)
+    let keeps = is_dual(c) && g.choice[c] != 2.0
+    for y in 0..g.height.to_u64() {
+        for x in x0..=x1 {
+            let i = at(x, y)
+            cells[i] = 0
+            cells[i + 1] = 0
+            cells[i + 2] = 0
+            if !keeps && !is_augusta_cell(cells[i + 3], g, c) { cells[i + 3] = 0 }
+            cells[PLANE + i + 1] = 0
+            cells[PLANE + i + 2] = 0
+            cells[PLANE + i + 3] = 0
+        }
+    }
+    for i in 0..64u64 { g.rows[i] = 1.0 }
+}
+
+// Augusta's cover stays on until somebody finds and peels it. Everywhere
+// else nothing but films is left by the time a canvas can finish.
+@inline
+fn is_augusta_cell(over: u8, g: Game, c: u64) -> bool { over > 0 && g.found[c] == 0.0 && !is_dual(c) }

@@ -1,0 +1,220 @@
+namespace sim
+
+// Overpaint films. Raking light finds the lifted edge, one long pull takes
+// the film off. A tear only costs the run: the new edge can be pulled again.
+
+pub fn patch_angle(c: u64, p: u64) -> f64 {
+    // Each film was brushed on in its own direction.
+    let turn = chance(c + 3, p + 11, 77)
+    if c == C_FOUNDER || is_dual(c) { return PI * 0.5 + (turn - 0.5) * 0.5 }
+    (turn - 0.5) * 1.6 + if p % 2 == 0 { 0.0 } else { PI }
+}
+
+pub fn augusta_patch(c: u64) -> u64 { if c == C_REGENTS || c == C_OPENING { 5 } else { 6 } }
+
+pub fn raking_ready(g: Game) -> bool { g.furthest >= 6.0 || g.act >= 2.0 }
+
+pub fn measure_patches(mut g: Game, guide: [u8]) {
+    let c = g.canvas.to_u64()
+    for k in 0..PATCHES {
+        let p = k + 1
+        let a = patch_angle(c, p)
+        let ca = a.cos()
+        let sa = a.sin()
+        let lo: f64 = 9999.0
+        let hi: f64 = -9999.0
+        let sum: f64 = 0.0
+        let side: f64 = 0.0
+        let n: f64 = 0.0
+        for y in 0..g.height.to_u64() {
+            for x in 0..g.width.to_u64() {
+                let zone = guide[at(x, y) + 2].to_u64()
+                let mine = if p == 6 { zone == REGION_AUGUSTA && !is_dual(c) } else { patch_of(g, c, zone, x) == p }
+                if !mine { continue }
+                let s = x.to_f64() * ca + y.to_f64() * sa
+                let t = -x.to_f64() * sa + y.to_f64() * ca
+                lo = lower(lo, s)
+                hi = upper(hi, s)
+                sum += t
+                side = upper(side, t.abs())
+                n += 1.0
+            }
+        }
+        if n < 60.0 {
+            g.patches[k] = Patch {}
+            continue
+        }
+        let mid = sum / n
+        let half = upper(20.0, n / upper(20.0, hi - lo) * 0.5)
+        let s0 = lo + 10.0
+        g.patches[k] = Patch {
+            state: 1.0
+            angle: a
+            from: lo
+            to: hi
+            front: lo
+            tab_x: bound(s0 * ca - mid * sa, 14.0, g.width - 14.0)
+            tab_y: bound(s0 * sa + mid * ca, 14.0, g.height - 14.0)
+            half
+        }
+    }
+}
+
+// The lamp shows an edge when it skims across the film's lifted side.
+pub fn rake(mut g: Game) {
+    g.lamp += turn_to(g.lamp, g.in_lamp) * 0.2
+    if g.in_rake <= 0.0 || !raking_ready(g) { return }
+    let helped = working(g, 5)
+    for k in 0..PATCHES {
+        if g.patches[k].state != 1.0 { continue }
+        let off = (g.lamp - g.patches[k].angle).sin().abs()
+        let want: f64 = if helped { 0.8 } else { 0.36 }
+        if off < want {
+            g.patches[k].light = lower(1.0, g.patches[k].light + DT * 1.8)
+        } else {
+            g.patches[k].light = upper(0.0, g.patches[k].light - DT * 0.7)
+        }
+        if g.patches[k].light >= 1.0 {
+            g.patches[k].state = 2.0
+            emit(mut g, EV_FOUND, g.patches[k].tab_x, g.patches[k].tab_y, k.to_f64())
+        }
+    }
+}
+
+pub fn turn_to(from: f64, to: f64) -> f64 {
+    let d = (to - from) % (2.0 * PI)
+    if d > PI { d -= 2.0 * PI }
+    if d < -PI { d += 2.0 * PI }
+    d
+}
+
+pub fn try_pull(mut g: Game) -> bool {
+    if g.in_retouch > 0.0 { return false }
+    // Two edges can sit side by side; the hand takes the nearer.
+    let best: f64 = -1.0
+    let near: f64 = 34.0
+    for k in 0..PATCHES {
+        let p = g.patches[k]
+        if p.state != 2.0 { continue }
+        let d = mag(p.tab_x - g.in_x, p.tab_y - g.in_y)
+        if d < near {
+            near = d
+            best = k.to_f64()
+        }
+    }
+    if best < 0.0 { return false }
+    let k = best.to_u64()
+    g.pulling = best
+    g.patches[k].state = 3.0
+    g.patches[k].tension = 0.0
+    g.patches[k].run = 0.0
+    emit(mut g, EV_PEEL_START, g.patches[k].tab_x, g.patches[k].tab_y, best)
+    true
+}
+
+pub fn pull(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let k = g.pulling.to_u64()
+    let p = g.patches[k]
+    let ca = p.angle.cos()
+    let sa = p.angle.sin()
+    let want = g.in_x * ca + g.in_y * sa
+    let wet: f64 = if g.solvent == 3.0 { 1.35 } else { 1.0 }
+    let nails: f64 = if has(g, NAILS) { 1.6 } else { 1.0 }
+    let speed = 250.0 * wet * nails
+    let gap = want - p.front
+    let step = bound(gap - 6.0, 0.0, speed * DT)
+    let before = p.front
+    p.front += step
+    p.tension = p.tension * 0.8 + 0.2 * bound(gap / (130.0 * nails), 0.0, 1.4)
+    p.run += step
+    if step > 0.0 {
+        let v = strip(mut g, mut cells, guide, k + 1, before, p.front)
+        // The longer the unbroken pull, the better it pays.
+        let bonus = 1.0 + 2.5 * bound(p.run / upper(60.0, p.to - p.from), 0.0, 1.0)
+        pay(mut g, v * bonus, BY_HAND)
+        g.streak = lower(streak_limit(g), g.streak + DT * 0.3)
+    }
+    let torn = p.tension > 1.0 && g.in_assist <= 0.0
+    // Pushing the wrong way means you meant to scrub, not to pull.
+    let let_go = g.in_down <= 0.0 || gap < -60.0
+    if p.front >= p.to - 4.0 {
+        strip(mut g, mut cells, guide, k + 1, p.from - 9.0, p.to + 9.0)
+        p.state = 4.0
+        p.tension = 0.0
+        g.pulling = -1.0
+        g.stat_peel += 1.0
+        let whole = p.run > (p.to - p.from) * 0.9
+        emit(mut g, EV_PEELED, g.in_x, g.in_y, if whole { 1.0 } else { 0.0 })
+        if whole && has(g, SOUVENIR) {
+            for n in 0..3u64 { mote(mut g, g.width * (0.2 + 0.3 * n.to_f64()), -10.0, 0.0, 60.0 + 50.0 * n.to_f64(), 9.0, 3.0) }
+        }
+        if k + 1 == augusta_patch(g.canvas.to_u64()) || g.canvas.to_u64() == C_FOUNDER && films_left(g) == 0.0 { find_augusta(mut g) }
+    } else if torn || let_go {
+        if torn { emit(mut g, EV_TEAR, g.in_x, g.in_y, p.run) }
+        p.state = 2.0
+        p.tension = 0.0
+        let mid = -p.tab_x * sa + p.tab_y * ca
+        p.tab_x = bound((p.front + 8.0) * ca - mid * sa, 14.0, g.width - 14.0)
+        p.tab_y = bound((p.front + 8.0) * sa + mid * ca, 14.0, g.height - 14.0)
+        g.pulling = -1.0
+        g.down = 0.0
+        if torn { g.in_down = 0.0 }
+    }
+    g.patches[k] = p
+    g.x = g.in_x
+    g.y = g.in_y
+}
+
+pub fn films_left(g: Game) -> f64 {
+    let n: f64 = 0.0
+    for k in 0..5u64 {
+        if g.patches[k].state > 0.0 && g.patches[k].state < 4.0 { n += 1.0 }
+    }
+    n
+}
+
+pub fn find_augusta(mut g: Game) {
+    let c = g.canvas.to_u64()
+    if g.found[c] > 0.0 { return }
+    g.found[c] = 1.0
+    g.pages += 2.0
+    g.total_pages += 2.0
+    emit(mut g, EV_AUGUSTA, g.x, g.y, c.to_f64())
+}
+
+// Take off one band of film, with whatever grime was sitting on it.
+fn strip(mut g: Game, mut cells: [u8], guide: [u8], p: u64, from: f64, to: f64) -> f64 {
+    let c = g.canvas.to_u64()
+    let a = g.patches[p - 1].angle
+    let ca = a.cos()
+    let sa = a.sin()
+    let value: f64 = 0.0
+    let gone: f64 = 0.0
+    let gone_face: f64 = 0.0
+    for y in 0..g.height.to_u64() {
+        let fy = y.to_f64()
+        for x in 0..g.width.to_u64() {
+            let s = x.to_f64() * ca + fy * sa
+            // A ragged edge, so a torn film looks torn.
+            if s < from - 5.0 || s > to + 5.0 { continue }
+            let i = at(x, y)
+            let zone = guide[i + 2].to_u64()
+            let mine = if p == 6 { zone == REGION_AUGUSTA && !is_dual(c) } else { patch_of(g, c, zone, x) == p }
+            if !mine { continue }
+            let rag = (noise(x.to_f64() / 7.0, fy / 7.0, 3) - 0.5) * 9.0
+            if s + rag > to { continue }
+            for l in 0..4u64 {
+                let have = cells[i + l].to_f64()
+                if have <= 0.0 { continue }
+                cells[i + l] = 0
+                if l < OVERPAINT || p != 6 { gone += have }
+                value += have * layer_value(l)
+                if l < OVERPAINT && guide[i + 3].to_u64() > 128 { gone_face += have }
+            }
+        }
+    }
+    g.left = upper(0.0, g.left - gone)
+    g.face_left = upper(0.0, g.face_left - gone_face)
+    for i in 0..64u64 { g.rows[i] = 1.0 }
+    value / 255.0
+}

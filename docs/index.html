@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mind the Varnish</title>
+<meta name="description" content="They've been waiting two hundred years for a wipe. A free browser game about one cotton swab, a gallery of filthy paintings, and the people inside them.">
+<meta name="theme-color" content="#1b0c18">
+<link rel="canonical" href="https://nearbycoder.github.io/mind-the-varnish/">
+<meta property="og:title" content="Mind the Varnish">
+<meta property="og:description" content="They've been waiting two hundred years for a wipe. Free, in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nearbycoder.github.io/mind-the-varnish/">
+<meta property="og:image" content="https://nearbycoder.github.io/mind-the-varnish/media/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/icon.svg" type="image/svg+xml">
+<link rel="preload" href="play/fonts/im-fell-english-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#job">Skip the painting</a>
+<header id="hero">
+  <img id="flat" src="media/hero.webp" width="1536" height="1024" alt="A crowded old group portrait: a duchess, a lobster in a waistcoat, a maid, an astronomer, a cherub and a cat, all staring straight at you." fetchpriority="high">
+  <canvas id="pic" aria-hidden="true"></canvas>
+  <div id="swab" aria-hidden="true"><svg viewBox="0 0 60 300"><path d="M30 34V300" stroke="#c99a5b" stroke-width="7"/><path d="M32.5 60V300" stroke="#8d6230" stroke-width="2"/><path id="bud" d="M30 2c11 0 15 12 14 26s-6 26-14 26-13-12-14-26S19 2 30 2Z" fill="#f6efe2"/><path d="M22 12c2-5 6-7 9-6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/></svg></div>
+  <div class="bill">
+    <h1>Mind the Varnish</h1>
+    <p class="tag">They’ve been waiting two hundred years for a wipe.</p>
+    <p class="go"><a class="btn play" href="play/">Play</a> <a class="btn" href="#trailer" id="watch">Watch the trailer</a></p>
+    <p class="small">Free, in your browser. Nothing to install, no sign-in.</p>
+    <p class="small" id="nudge">Go on, wipe the picture. <button id="auto" type="button">Do it for me</button></p>
+  </div>
+  <p id="says" role="status" aria-live="polite"></p>
+</header>
+
+<main id="page">
+<section id="job">
+  <h2>You work nights at the Halloway Collection.</h2>
+  <p class="lead">Every picture in the building has gone brown. You have a cotton swab and a trolley. Draw the swab across the dirt, along the brushwork, and roll it to a clean side with a flick. That’s the job. It gets odder.</p>
+
+  <figure class="work w1"><div class="frame"><img src="media/shot-1.jpg" width="1600" height="900" loading="lazy" alt="The first picture half cleaned: bright colour in the strokes, brown everywhere else."></div>
+    <figcaption><h3>Soot, then nicotine, then varnish.</h3><p>Each layer has its own hardness and its own bottle. Go against the brushwork and it fights you. Use something too strong and the paint clouds over, but spit always brings it back.</p></figcaption></figure>
+  <figure class="work w2"><div class="frame"><img src="media/shot-2.jpg" width="1600" height="900" loading="lazy" alt="The duchess leaning out of her picture to complain."></div>
+    <figcaption><h3>Clean a face and it starts talking.</h3><p>Then it climbs out and picks up a cloth. The duchess points. The lobster polishes the frame. A regiment marches across the canvas in step, swabbing as it goes.</p></figcaption></figure>
+  <figure class="work w3"><div class="frame"><img src="media/shot-3.jpg" width="1600" height="900" loading="lazy" alt="A finished seascape glowing like a window and lighting the dark gallery."></div>
+    <figcaption><h3>A clean landscape is a window.</h3><p>It’s midnight in the gallery and morning in the frame. Finish enough of them and you can put the lamp away.</p></figcaption></figure>
+  <figure class="work w1"><div class="frame"><img src="media/shot-4.jpg" width="1600" height="900" loading="lazy" alt="A long curl of old paint being peeled off a frozen river scene."></div>
+    <figcaption><h3>Lower the lamp, find an edge, pull.</h3><p>Somebody painted over parts of these pictures. Get the light right down and the edges show. Take one off in a single piece and you’ll want to do it again.</p></figcaption></figure>
+  <figure class="work w3"><div class="frame"><img src="media/shot-5.jpg" width="1600" height="900" loading="lazy" alt="A green fizzing mixture spreading over a picture of a cat, with the trolley of tricks open beside it."></div>
+    <figcaption><h3>Pour two bottles in one bowl.</h3><p>Fizz, weep, creep, smoulder. Mixtures travel across the canvas by themselves. Wear the chemist’s apron and they never quite stop.</p></figcaption></figure>
+  <figure class="work w1"><div class="frame"><img src="media/shot-6.jpg" width="1600" height="900" loading="lazy" alt="An X-ray lens showing a second face underneath a dark portrait."></div>
+    <figcaption><h3>Two pictures, one canvas.</h3><p>The lens shows what’s underneath. You can only keep one, and they do different things for you.</p></figcaption></figure>
+  <figure class="work w2"><div class="frame"><img src="media/shot-7.jpg" width="1600" height="900" loading="lazy" alt="The duchess, the astronomer, the cat, the lobster and a regiment all cleaning a stormy lighthouse together."></div>
+    <figcaption><h3>By midnight you have a household.</h3><p>They have friends, feuds and opinions about where you put them. They still can’t do it without your hand.</p></figcaption></figure>
+</section>
+
+<section id="trailer">
+  <h2>The trailer</h2>
+  <div class="frame wide"><video id="film" controls playsinline preload="none" poster="media/poster.jpg" width="1280" height="720"><source src="media/trailer-720.mp4" type="video/mp4"><track kind="captions" src="media/trailer.vtt" srclang="en" label="English" default></video></div>
+  <p class="small"><a href="media/trailer-1080.mp4">Watch it at 1080p</a> · <a href="media/transcript.txt">Read the transcript</a>. Every picture in it was captured from the game.</p>
+</section>
+
+<section id="company">
+  <h2>The company</h2>
+  <p class="lead">Nine of the people you’ll be working with. Press one to hear what they’re like.</p>
+  <ul id="cast"></ul>
+  <p id="line" role="status" aria-live="polite"></p>
+</section>
+
+<section id="aprons">
+  <h2>Three aprons on the hook. You can wear one.</h2>
+  <div class="three">
+    <div><h3>The Hand</h3><p>Long unbroken strokes, a swab that glides on after you lift it, clean lines that run off along the cracks. Your wrist does the work.</p></div>
+    <div><h3>The Chemist</h3><p>Six mixtures, one of which is on fire. Lay one down, let it fizz, and decide where the next one meets it.</p></div>
+    <div><h3>The Household</h3><p>Biscuits, second helpings and a better-drilled regiment. Everyone you’ve woken gets faster, and you conduct.</p></div>
+  </div>
+  <p><span id="count">92</span> upgrades, and a good few of them rule each other out. Changing your mind costs nothing: at midnight everything goes back on the trolley for what you paid. A first run through takes about <span id="hours">two to three hours</span>, and there’s a wall of awkward commissions waiting after it.</p>
+</section>
+
+<section id="held">
+  <h2>Four ways to hold a swab</h2>
+  <div class="four">
+    <div><h3>Mouse</h3><p>Hold the button and draw. Flick, right click or use the wheel to roll.</p></div>
+    <div><h3>Touch</h3><p>Draw with a finger. Flick to roll, or tap with a second finger. Works upright or sideways.</p></div>
+    <div><h3>Keyboard</h3><p>Arrows or WASD to steer, Space to wipe, R to roll, T for the trolley.</p></div>
+    <div><h3>Gamepad</h3><p>Left stick to steer, A to wipe, X to roll, Y for the trolley.</p></div>
+  </div>
+  <p>Any of them will take you from the first smear to the credits. You can swap holding for a toggle, have the swab roll itself, turn down motion and flashes, and make the text bigger.</p>
+</section>
+
+<section id="missing">
+  <div class="frame gap" id="gap"><img src="play/art/fig-augusta.webp" alt="" width="1005" height="1100" loading="lazy"><i></i></div>
+  <div><h3 id="gapname">Unknown lady</h3><p id="gaptext">Removed from display by order of the founder. Please don’t touch.</p><button class="btn q" id="touch" type="button">Touch it</button></div>
+</section>
+
+<section id="made">
+  <h2>How it was made</h2>
+  <p>The dirt, the solvents, the household and the sums are a simulation written in <a href="https://blood-lang.org">Blood</a> and compiled to WebAssembly. Three.js draws it. The code was written by Claude, an AI model from Anthropic. The paintings and characters were generated with OpenAI’s image tools, and the voices and most of the sound effects with OpenAI’s sound tool, all through Codex. No real person’s voice or likeness was used, and none of the pictures copies a real one.</p>
+  <p>The band plays a score written for the game, on samples from the MuseScore General soundfont. Type is IM Fell English and Alegreya Sans. The code is MIT, the pictures, voices and music are CC BY 4.0, and <a href="https://github.com/nearbycoder/mind-the-varnish">all of it is on GitHub</a>, trailer sources included.</p>
+</section>
+</main>
+
+<footer>
+  <button id="cat" type="button" aria-label="The cat"><img src="play/art/fig-cat.webp" alt="" width="1064" height="1100" loading="lazy"></button>
+  <p class="big" id="foot">Mind the Varnish</p>
+  <p><a class="btn play" href="play/">Play</a> <a class="btn" href="https://github.com/nearbycoder/mind-the-varnish">Source</a> <a class="btn" href="https://buymeacoffee.com/nearbycoder">Buy Me a Coffee</a></p>
+  <p class="small" id="clean">This page is under the old varnish too. So far <b>0%</b> of it is clean.</p>
+  <p class="small">One of the <span>Idle Hands</span> games, by <a href="https://github.com/nearbycoder">nearbycoder</a>.</p>
+</footer>
+<canvas id="varnish" aria-hidden="true"></canvas>
+<script type="module" src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "narration": [
+    ["n1", "This is the Dowager Duchess. She has been waiting two hundred years for a wipe."],
+    ["n2", "You are the conservator. You work nights. You have one cotton swab, and an awful lot of brown."],
+    ["n3", "Go with the brushwork. Flick the swab when it's full. And do keep hold of what shines."],
+    ["n4", "Clean a portrait, and it climbs down to help."],
+    ["n5", "Clean a landscape, and you have a window."],
+    ["n6", "Mix the bottles you were told not to mix."],
+    ["n7", "Lower the lamp. Find an edge. And pull."],
+    ["n8", "Look underneath. There are two pictures here, and you may only keep one."],
+    ["n9", "But somebody has been painted out of every picture in this house. And she would like a word."],
+    ["n10", "Mind the Varnish. Free, in your browser, tonight."]
+  ],
+  "characters": ["d_wake", "l_wake", "s_wake", "i_found", "k_quip1"]
+}

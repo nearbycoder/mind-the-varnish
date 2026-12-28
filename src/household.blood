@@ -1,0 +1,471 @@
+namespace sim
+
+// The portraits you have woken. Each works in its own way.
+/// The Dowager Duchess | duchess | Points at the dirtiest patch. Your swab lifts 2.5 times as much there.
+pub const P_DUCHESS: u64 = 0
+/// The Lobster | lobster | Polishes the frame. Gilt raises lustre by up to half.
+pub const P_LOBSTER: u64 = 1
+/// The Cherub | cherub | Fans solvent, so wet and reactions travel.
+pub const P_CHERUB: u64 = 2
+/// The Pasture Regiment | soldiers | Marches across the canvas in ranks, swabbing soot and nicotine.
+pub const P_SOLDIERS: u64 = 3
+/// Grietje, with the Jug | maid | Hands you a fresh swab whenever yours is full.
+pub const P_MAID: u64 = 4
+/// Doctor Quill | astronomer | Holds the lamp and pins stars. Join them in one stroke for a burst.
+pub const P_ASTRONOMER: u64 = 5
+/// The Cat Who Did It | cat | Pounces on the worst of the grime. Leaves prints.
+pub const P_CAT: u64 = 6
+/// The Sisters Bellacourt | sisters | Clean at each other from opposite walls. Sparks where they meet.
+pub const P_SISTERS: u64 = 7
+/// Lucian Thrale, Poet | poet | Sighs. While he sighs, a streak never fades.
+pub const P_POET: u64 = 8
+/// Augusta Vane | augusta | Works beside you, stroke for stroke.
+pub const P_AUGUSTA: u64 = 9
+
+// 1 friends, -1 feud, 0 polite. Pairs are listed once.
+const PAIR_A: [f64; 12] = [0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 4.0, 4.0, 5.0, 7.0]
+const PAIR_B: [f64; 12] = [1.0, 6.0, 7.0, 4.0, 8.0, 3.0, 5.0, 8.0, 6.0, 5.0, 8.0, 8.0]
+const PAIR_HOW: [f64; 12] = [1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0, -1.0, 1.0, 1.0, -1.0]
+
+pub fn feeling(a: u64, b: u64) -> f64 {
+    for i in 0..12u64 {
+        let x = PAIR_A[i].to_u64()
+        let y = PAIR_B[i].to_u64()
+        if x == a && y == b || x == b && y == a { return PAIR_HOW[i] }
+    }
+    0.0
+}
+
+pub fn working(g: Game, p: u64) -> bool {
+    if g.rule == RULE_HANDS || g.staff[p].awake <= 0.0 { return false }
+    g.staff[p].post == 1.0 || has(g, OPENHOUSE) && g.staff[p].post == 0.0
+}
+
+pub fn stools(g: Game) -> f64 { 2.0 + g.ranks[STOOL] }
+
+pub fn beside(g: Game) -> f64 {
+    let n: f64 = 0.0
+    for p in 0..PORTRAITS { if g.staff[p].awake > 0.0 && g.staff[p].post == 1.0 { n += 1.0 } }
+    n
+}
+
+// Work rate after company, favourites and lodging arrangements.
+pub fn pace(g: Game, p: u64) -> f64 {
+    let v: f64 = if g.staff[p].post == 0.0 { 0.5 } else { 1.0 }
+    if has(g, FAVOURITE) && g.staff[p].speed > 1.0 { v *= 3.0 }
+    for q in 0..PORTRAITS {
+        if q == p || g.staff[q].awake <= 0.0 || g.staff[q].post != g.staff[p].post { continue }
+        let f = if has(g, TRUCE) { 1.0 } else { feeling(p, q) }
+        if f > 0.0 { v *= if has(g, GOSSIP) { 1.7 } else { 1.3 } }
+        if f < 0.0 { v *= if has(g, SPITE) { 2.0 } else { 0.7 } }
+    }
+    lower(v, 12.0)
+}
+
+pub fn set_post(mut g: Game, p: u64, post: f64) -> bool {
+    if p >= PORTRAITS || g.staff[p].awake <= 0.0 || !(post >= 0.0 && post <= 2.0) { return false }
+    if post == 1.0 && g.staff[p].post != 1.0 && beside(g) >= stools(g) { return false }
+    g.staff[p].post = post.floor()
+    g.staff[p].timer = 0.0
+    if post == 1.0 {
+        for q in 0..PORTRAITS { g.staff[q].speed = 1.0 }
+        g.staff[p].speed = 2.0
+    }
+    true
+}
+
+pub fn wake(mut g: Game, p: u64) {
+    if g.staff[p].awake > 0.0 { return }
+    g.staff[p].awake = 1.0
+    g.staff[p].x = g.width * 0.5
+    g.staff[p].y = g.height * 0.5
+    let post: f64 = if beside(g) < stools(g) { 1.0 } else { 2.0 }
+    set_post(mut g, p, post)
+    emit(mut g, EV_WAKE, g.width * 0.5, g.height * 0.4, p.to_f64())
+}
+
+fn grime_at(cells: [u8], x: f64, y: f64) -> f64 {
+    let i = at(index(x, 512), index(y, 512))
+    cells[i].to_f64() + cells[i + 1].to_f64() + cells[i + 2].to_f64()
+}
+
+// Sample a few places and answer the filthiest.
+pub fn dirtiest(mut g: Game, cells: [u8], salt: u64) -> (f64, f64) {
+    let best: f64 = -1.0
+    let bx = g.width * 0.5
+    let by = g.height * 0.5
+    for k in 0..20u64 {
+        let x = 10.0 + (g.width - 20.0) * chance(k, g.tick.to_u64(), salt)
+        let y = 10.0 + (g.height - 20.0) * chance(k, g.tick.to_u64(), salt + 1)
+        let d = grime_at(cells, x, y) + grime_at(cells, bound(x + 9.0, 0.0, g.width - 1.0), y)
+        if d > best {
+            best = d
+            bx = x
+            by = y
+        }
+    }
+    (bx, by)
+}
+
+fn clean(mut g: Game, mut cells: [u8], guide: [u8], ax: f64, ay: f64, bx: f64, by: f64, r: f64, k: f64) {
+    let v = rub(mut g, mut cells, guide, Rub { ax, ay, bx, by, r, power: house_power(g) * k, who: BY_HOUSE })
+    pay(mut g, v, BY_HOUSE)
+}
+
+// Reach towards a target and scrub around it with a hand-held swab.
+fn dab_about(mut g: Game, mut cells: [u8], guide: [u8], p: u64, r: f64, k: f64) {
+    let s = g.staff[p]
+    let rate = pace(g, p)
+    s.timer -= DT * lower(rate, 4.0)
+    if s.timer <= 0.0 {
+        let spot = if has(g, CHAPERONE) && g.spot_time > 0.0 { (g.spot_x, g.spot_y) } else { dirtiest(mut g, cells, 300 + p * 7) }
+        s.tx = spot.0
+        s.ty = spot.1
+        s.timer = 2.6
+    }
+    let ox = s.x
+    let oy = s.y
+    s.phase += DT * 7.0 * lower(rate, 3.0)
+    let wx = s.tx + s.phase.sin() * 17.0
+    let wy = s.ty + (s.phase * 0.43).cos() * 12.0
+    s.x += (wx - s.x) * 0.10
+    s.y += (wy - s.y) * 0.10
+    s.busy = 1.0
+    g.staff[p] = s
+    clean(mut g, mut cells, guide, ox, oy, s.x, s.y, r, k * lower(rate, 12.0))
+}
+
+fn soldiers(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let n = if has(g, COMPANY) { 40u64 } else { 20u64 }
+    let rate = pace(g, P_SOLDIERS)
+    let s = g.staff[P_SOLDIERS]
+    s.phase += DT * lower(rate, 4.0)
+    let heavy = has(g, LADDERS)
+    // Ranks of five cross the canvas, wheel at the far side and come back.
+    s.sweep += DT * 30.0 * lower(rate, 5.0)
+    let span = g.width + 150.0
+    let lap = (s.sweep / span).floor()
+    let east = lap % 2.0 == 0.0
+    let along = s.sweep - lap * span
+    let lead = if east { along - 20.0 } else { g.width + 20.0 - along }
+    if s.canvas != lap {
+        s.canvas = lap
+        let spot = dirtiest(mut g, cells, 611)
+        s.ty = bound(spot.1, 46.0, g.height - 34.0)
+    }
+    s.y += (s.ty - s.y) * 0.02
+    s.x = lead
+    s.busy = 1.0
+    g.staff[P_SOLDIERS] = s
+    for k in 0..n {
+        let file = (k % 5).to_f64()
+        let rank = (k / 5).to_f64()
+        let dir = if east { 1.0 } else { -1.0 }
+        let x = lead - dir * (rank * 17.0 + file * 2.5)
+        let y = s.y + (file - 2.0) * 17.0
+        let ox = g.troops[k].x
+        let oy = g.troops[k].y
+        let jump = (x - ox).abs() > 60.0
+        g.troops[k] = Troop { x, y, life: 1.0, lane: dir }
+        if jump || k % 2 != g.tick.to_u64() % 2 { continue }
+        let r: f64 = if heavy { 8.0 } else { 6.5 }
+        let solvent = if heavy { 4u64 } else { 1u64 }
+        let v = rub(mut g, mut cells, guide, Rub { ax: ox + dir * 9.0, ay: oy - 7.0, bx: x + dir * 9.0, by: y - 7.0, r, power: house_power(g) * 0.55 * lower(rate, 12.0), solvent, who: BY_HOUSE })
+        pay(mut g, v, BY_HOUSE)
+    }
+    for k in n..TROOPS { g.troops[k].life = 0.0 }
+}
+
+fn duchess(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let rate = pace(g, P_DUCHESS)
+    let s = g.staff[P_DUCHESS]
+    s.timer -= DT * lower(rate, 4.0)
+    if s.timer <= 0.0 && g.finish <= 0.0 {
+        let spot = dirtiest(mut g, cells, 101)
+        g.spot_x = spot.0
+        g.spot_y = spot.1
+        g.spot_r = if has(g, LORGNETTE) { 78.0 } else { 52.0 }
+        g.spot_time = 7.0
+        s.timer = 8.0
+        emit(mut g, EV_SPOT, spot.0, spot.1, g.spot_r)
+    }
+    s.tx = g.spot_x
+    s.ty = g.spot_y
+    s.x += (s.tx - s.x) * 0.05
+    s.y += (s.ty - s.y) * 0.05
+    s.busy = if g.spot_time > 0.0 { 1.0 } else { 0.0 }
+    g.staff[P_DUCHESS] = s
+}
+
+fn lobster(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let rate = pace(g, P_LOBSTER)
+    let s = g.staff[P_LOBSTER]
+    let was = g.gilt
+    g.gilt = lower(1.0, g.gilt + DT * rate / 90.0)
+    s.phase = (s.phase + DT * lower(rate, 5.0) / 26.0) % 1.0
+    let around = s.phase * 2.0 * (g.width + g.height)
+    if around < g.width {
+        s.x = around
+        s.y = 0.0
+    } else if around < g.width + g.height {
+        s.x = g.width
+        s.y = around - g.width
+    } else if around < 2.0 * g.width + g.height {
+        s.x = 2.0 * g.width + g.height - around
+        s.y = g.height
+    } else {
+        s.x = 0.0
+        s.y = 2.0 * (g.width + g.height) - around
+    }
+    s.busy = 1.0
+    g.staff[P_LOBSTER] = s
+    if was < 1.0 && g.gilt >= 1.0 {
+        emit(mut g, EV_GILT, s.x, s.y, 1.0)
+        if has(g, GILT) {
+            let w = g.width
+            let h = g.height
+            clean(mut g, mut cells, guide, 0.0, 0.0, w, 0.0, 58.0, 9.0)
+            clean(mut g, mut cells, guide, 0.0, h, w, h, 58.0, 9.0)
+            clean(mut g, mut cells, guide, 0.0, 0.0, 0.0, h, 58.0, 9.0)
+            clean(mut g, mut cells, guide, w, 0.0, w, h, 58.0, 9.0)
+        }
+    }
+}
+
+fn cherub(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let rate = pace(g, P_CHERUB)
+    let s = g.staff[P_CHERUB]
+    s.phase += DT * 0.5 * lower(rate, 4.0)
+    let ox = s.x
+    let oy = s.y
+    s.tx = g.width * (0.5 + 0.42 * s.phase.sin())
+    s.ty = g.height * (0.45 + 0.34 * (s.phase * 1.7).sin())
+    s.x += (s.tx - s.x) * 0.08
+    s.y += (s.ty - s.y) * 0.08
+    s.busy = 1.0
+    g.staff[P_CHERUB] = s
+    // The fan spreads whatever is mixed and dries haze.
+    let react = if g.mix > 0.0 && has(g, GLASS) { if has(g, LUNGS) { 9.0 } else { 3.0 } } else { 0.0 }
+    let r: f64 = if has(g, LUNGS) { 34.0 } else { 24.0 }
+    let v = rub(mut g, mut cells, guide, Rub { ax: ox, ay: oy + 24.0, bx: s.x, by: s.y + 24.0, r, power: house_power(g) * 0.20 * lower(rate, 12.0), solvent: 4, who: BY_HOUSE, wet: 30.0, react })
+    pay(mut g, v, BY_HOUSE)
+}
+
+fn maid(mut g: Game, mut cells: [u8], guide: [u8]) {
+    dab_about(mut g, mut cells, guide, P_MAID, 13.0, 0.55)
+    if g.load > 0.93 && g.roll_lock <= 0.0 {
+        // Her own cloth is only clean. Her best linen counts as gold.
+        g.load = if has(g, LINEN) { 0.8 } else { 1.0 }
+        let keep = g.streak
+        roll(mut g, mut cells, guide)
+        g.streak = upper(g.streak, keep)
+    }
+}
+
+fn astronomer(mut g: Game, mut cells: [u8], guide: [u8]) {
+    dab_about(mut g, mut cells, guide, P_ASTRONOMER, 11.0, 0.4)
+    let rate = pace(g, P_ASTRONOMER)
+    let n = if has(g, ORRERY) { 5u64 } else { 3u64 }
+    g.staff[P_ASTRONOMER].sweep -= DT * lower(rate, 4.0)
+    if g.stars_on <= 0.0 && g.staff[P_ASTRONOMER].sweep <= 0.0 && g.finish <= 0.0 {
+        let a = 6.28 * chance(g.tick.to_u64(), 1, 1)
+        let cx = g.width * 0.5
+        let cy = g.height * 0.5
+        for k in 0..5u64 {
+            let b = a + k.to_f64() * 2.0 * PI / n.to_f64()
+            let far = 0.22 + 0.16 * chance(k, g.tick.to_u64(), 2)
+            g.star_x[k] = cx + b.cos() * g.width * far
+            g.star_y[k] = cy + b.sin() * g.height * far
+            g.star_hit[k] = 0.0
+        }
+        g.stars_on = n.to_f64()
+    }
+    if g.stars_on > 0.0 { trace_stars(mut g, mut cells, guide, n) }
+}
+
+fn trace_stars(mut g: Game, mut cells: [u8], guide: [u8], n: u64) {
+    if g.down <= 0.0 {
+        for k in 0..n { g.star_hit[k] = 0.0 }
+        return
+    }
+    let hits: f64 = 0.0
+    for k in 0..n {
+        if g.star_hit[k] <= 0.0 && mag(g.x - g.star_x[k], g.y - g.star_y[k]) < g.radius + 16.0 {
+            g.star_hit[k] = 1.0
+            emit(mut g, EV_STAR, g.star_x[k], g.star_y[k], k.to_f64())
+        }
+        hits += g.star_hit[k]
+    }
+    if hits < n.to_f64() { return }
+    let power = 10.0 * if has(g, ORRERY) { 2.0 } else { 1.0 }
+    for k in 0..n {
+        let j = (k + 1) % n
+        let v = rub(mut g, mut cells, guide, Rub { ax: g.star_x[k], ay: g.star_y[k], bx: g.star_x[j], by: g.star_y[j], r: 34.0, power: hand_power(g) * power, who: BY_HOUSE })
+        pay(mut g, v, BY_HAND)
+    }
+    g.stars_on = 0.0
+    g.staff[P_ASTRONOMER].sweep = 14.0
+    emit(mut g, EV_STAR, g.width * 0.5, g.height * 0.5, 9.0)
+}
+
+fn cat(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let rate = pace(g, P_CAT)
+    let s = g.staff[P_CAT]
+    s.timer -= DT * lower(rate, 6.0) * if has(g, PAWS) { 2.0 } else { 1.0 }
+    if s.busy <= 0.0 && s.timer <= 0.9 {
+        let spot = dirtiest(mut g, cells, 733)
+        s.tx = spot.0
+        s.ty = spot.1
+        s.busy = 0.001
+        s.phase = 0.0
+        s.sweep = mag(s.tx - s.x, s.ty - s.y)
+    }
+    if s.busy > 0.0 {
+        s.phase = lower(1.0, s.phase + DT * 1.9)
+        s.x += (s.tx - s.x) * 0.13
+        s.y += (s.ty - s.y) * 0.13
+        if s.phase >= 1.0 {
+            s.busy = 0.0
+            s.timer = 3.4
+            g.staff[P_CAT] = s
+            clean(mut g, mut cells, guide, s.tx, s.ty, s.tx, s.ty, 40.0, 9.0 * lower(rate, 12.0))
+            emit(mut g, EV_POUNCE, s.tx, s.ty, 40.0)
+            if !has(g, PAWS) { prints(mut g, mut cells, s.tx, s.ty) }
+        }
+    }
+    g.staff[P_CAT] = s
+}
+
+// Four small hazy paw prints. Spit takes them off.
+fn prints(mut g: Game, mut cells: [u8], x: f64, y: f64) {
+    for k in 0..3u64 {
+        let px = x + 26.0 + 20.0 * k.to_f64()
+        let py = y + if k % 2 == 0 { 9.0 } else { -9.0 }
+        for a in 0..81u64 {
+            let ox = (a % 9).to_f64() - 4.0
+            let oy = (a / 9).to_f64() - 4.0
+            if ox * ox + oy * oy > 14.0 { continue }
+            let qx = px + ox
+            let qy = py + oy
+            if qx < 0.0 || qy < 0.0 || qx >= g.width || qy >= g.height { continue }
+            let j = PLANE + at(qx.to_u64(), qy.to_u64()) + 1
+            let was = cells[j].to_f64()
+            let now = lower(120.0, was + 70.0)
+            cells[j] = now.to_u8()
+            g.left += now - was
+        }
+    }
+    touch_rows(mut g, bound(y - 16.0, 0.0, g.height), bound(y + 16.0, 0.0, g.height))
+}
+
+fn sisters(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let rate = pace(g, P_SISTERS)
+    let s = g.staff[P_SISTERS]
+    let was = s.phase
+    s.phase += DT * 0.32 * lower(rate, 5.0)
+    if s.phase >= 1.0 {
+        // They have met in the middle and they are not pleased about it.
+        clean(mut g, mut cells, guide, g.width * 0.5, s.ty - 40.0, g.width * 0.5, s.ty + 40.0, 46.0, 7.0 * lower(rate, 12.0))
+        emit(mut g, EV_QUARREL, g.width * 0.5, s.ty, 1.0)
+        let spot = dirtiest(mut g, cells, 871)
+        s.ty = spot.1
+        s.phase = 0.0
+        was = 0.0
+    }
+    let half = g.width * 0.5
+    let y = s.ty + (s.phase * 25.0).sin() * 14.0
+    let k = 0.9 * lower(rate, 12.0)
+    clean(mut g, mut cells, guide, was * half, y, s.phase * half, y, 14.0, k)
+    clean(mut g, mut cells, guide, g.width - was * half, y, g.width - s.phase * half, y, 14.0, k)
+    s.x = s.phase * half
+    s.y = y
+    s.busy = 1.0
+    g.staff[P_SISTERS] = s
+}
+
+fn party(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if !has(g, PARTY) { return }
+    g.party += DT
+    if g.party < 40.0 { return }
+    let t = (g.party - 40.0) / 2.4
+    if t >= 1.0 {
+        g.party = 0.0
+        return
+    }
+    let x = t * g.width
+    clean(mut g, mut cells, guide, x - 8.0, 0.0, x - 8.0, g.height, 16.0, 1.2 * upper(1.0, beside(g)))
+}
+
+pub fn household(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if g.spot_time > 0.0 { g.spot_time -= DT }
+    if working(g, P_DUCHESS) { duchess(mut g, mut cells, guide) }
+    if working(g, P_LOBSTER) { lobster(mut g, mut cells, guide) }
+    if working(g, P_CHERUB) { cherub(mut g, mut cells, guide) }
+    if working(g, P_SOLDIERS) { soldiers(mut g, mut cells, guide) } else if g.troops[0].life > 0.0 {
+        for k in 0..TROOPS { g.troops[k].life = 0.0 }
+    }
+    if working(g, P_MAID) { maid(mut g, mut cells, guide) }
+    if working(g, P_ASTRONOMER) { astronomer(mut g, mut cells, guide) } else { g.stars_on = 0.0 }
+    if working(g, P_CAT) { cat(mut g, mut cells, guide) }
+    if working(g, P_SISTERS) { sisters(mut g, mut cells, guide) }
+    if working(g, P_POET) { dab_about(mut g, mut cells, guide, P_POET, 10.0, 0.4) }
+    if working(g, P_AUGUSTA) { dab_about(mut g, mut cells, guide, P_AUGUSTA, 20.0, 2.0) }
+    party(mut g, mut cells, guide)
+}
+
+// Rounds: dust settles on finished canvases and somebody has to see to it.
+pub fn rounds(mut g: Game, dt: f64) -> f64 {
+    let settle = dt / 40.0 * (1.0 + 0.6 * g.ranks[PATROL])
+    let hung = 0u64
+    for c in 0..CANVASES {
+        if g.done[c] <= 0.0 { continue }
+        hung += 1
+        g.dust[c] = lower(1.0, g.dust[c] + settle)
+    }
+    if hung == 0 || g.rule == RULE_HANDS { return 0.0 }
+    let made: f64 = 0.0
+    let each = 4.0 * (if g.school == 2.0 { 1.6 } else { 1.0 }) * lustre_factor(g) * (g.ranks[LODGING] * 0.371563556432483).exp() * (g.ranks[BISCUITS] * 0.09531017980432493).exp()
+    for p in 0..PORTRAITS {
+        let s = g.staff[p]
+        let out = s.awake > 0.0 && (s.post == 2.0 || has(g, TWOPLACES) && s.post == 1.0)
+        if !out { continue }
+        let c = s.canvas.to_u64() % CANVASES
+        if s.post == 1.0 {
+            made += each * dt * 0.14 * pace(g, p)
+            continue
+        }
+        if g.done[c] <= 0.0 || g.dust[c] < 0.03 && s.sweep <= 0.0 {
+            // Walk on to the dustiest canvas nobody else has.
+            let best: f64 = 0.05
+            let pick = CANVASES
+            for n in 0..CANVASES {
+                if g.done[n] <= 0.0 || g.dust[n] <= best { continue }
+                let taken = false
+                for q in 0..PORTRAITS {
+                    if q != p && g.staff[q].awake > 0.0 && g.staff[q].post == 2.0 && g.staff[q].canvas == n.to_f64() { taken = true }
+                }
+                if taken { continue }
+                best = g.dust[n]
+                pick = n
+            }
+            if pick < CANVASES {
+                g.staff[p].canvas = pick.to_f64()
+                g.staff[p].sweep = 0.001
+            }
+            continue
+        }
+        let step = dt * lower(pace(g, p), 5.0) / 6.0
+        let take = lower(g.dust[c], step)
+        g.dust[c] -= take
+        made += take * each
+        g.staff[p].sweep += step
+        g.staff[p].busy = 1.0
+        if g.dust[c] <= 0.02 {
+            g.staff[p].sweep = 0.0
+            g.staff[p].busy = 0.0
+        }
+    }
+    earn(mut g, made)
+    g.rounds_rate = g.rounds_rate * 0.995 + made / upper(dt, 0.0001) * 0.005
+    made
+}

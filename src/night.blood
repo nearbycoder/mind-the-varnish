@@ -1,0 +1,525 @@
+namespace sim
+
+// The shape of the night: canvases, midnights, visits, the finale and the
+// commissions that come after it.
+
+// Commission rules for the postgame.
+/// By Hand Alone | The household has the night off. Your hand lifts 60% more.
+pub const RULE_HANDS: f64 = 1.0
+/// Miniature | The swab is half its size.
+pub const RULE_TINY: f64 = 2.0
+/// Lights Out | You only see what the lamp can reach.
+pub const RULE_DARK: f64 = 3.0
+/// Empty Trolley | You start with nothing, as you did on the first night. It all comes back afterwards.
+pub const RULE_EMPTY: f64 = 4.0
+/// Chimney Trouble | Soot keeps drifting back down.
+pub const RULE_SOOT: f64 = 5.0
+/// Spit and Polish | One bottle. You know which.
+pub const RULE_SPIT: f64 = 6.0
+/// The Benefactor Returns | Sir Erasmus varnishes as fast as you clean.
+pub const RULE_FOUNDER: f64 = 7.0
+/// Wrong Hand | The swab goes left when you go right.
+pub const RULE_MIRROR: f64 = 8.0
+pub const RULE_TOUGH: [f64; 9] = [1.0, 1.0, 0.35, 0.8, 1.0, 1.0, 0.5, 0.9, 0.7]
+const RULE_CANVAS: [f64; 9] = [0.0, 6.0, 3.0, 12.0, 1.0, 4.0, 0.0, 7.0, 9.0]
+
+pub fn open_canvas(mut g: Game, mut cells: [u8], guide: [u8], c: u64) {
+    g.canvas = c.to_f64()
+    g.furthest = upper(g.furthest, g.canvas)
+    g.finish = 0.0
+    g.gilt = 0.0
+    g.woke = 0.0
+    g.canvas_time = 0.0
+    g.foe_on = 0.0
+    g.foe_timer = 14.0
+    g.foe_hits = 0.0
+    g.giant_on = 0.0
+    g.giant_t = 0.0
+    g.meet = 0.0
+    g.fox_on = 0.0
+    g.fox_timer = 16.0
+    g.spot_time = 0.0
+    g.stars_on = 0.0
+    g.pulling = -1.0
+    g.load = 0.0
+    g.press = 0.0
+    g.react_live = 0.0
+    g.motes = [Mote {}; 32]
+    g.trail_down = [0.0; 64]
+    g.in_retouch = 0.0
+    g.in_down = 0.0
+    if c < C_SKY { g.choice[c] = 0.0 }
+    soil(mut g, mut cells, guide, c)
+    measure_patches(mut g, guide)
+    for p in 0..PORTRAITS {
+        g.staff[p].x = g.width * chance(p, c, 21)
+        g.staff[p].y = g.height * chance(p, c, 22)
+    }
+    refresh(mut g)
+}
+
+pub fn finish_line(g: Game) -> f64 { if has(g, N_FINISH) { 0.07 } else { 0.04 } }
+
+pub fn ready_to_finish(g: Game) -> bool {
+    let c = g.canvas.to_u64()
+    if is_dual(c) && g.choice[c] == 0.0 { return false }
+    films_left(g) == 0.0 || is_dual(c) && g.choice[c] == 1.0
+}
+
+// Answer: may the bigger picture go up on the wall?
+fn conclude(mut g: Game, mut cells: [u8]) {
+    // A visit is only for looking under things. It ends when you go back.
+    if g.save_mark > 0.0 { return }
+    let c = g.canvas.to_u64()
+    if g.finish > 0.0 {
+        let was = g.finish
+        g.finish = lower(1.0, g.finish + DT / 1.3)
+        if was < 1.0 {
+            finish_sweep(mut g, mut cells, was * g.width, g.finish * g.width)
+            if g.finish >= 1.0 { hang(mut g, c) }
+        }
+        return
+    }
+    let owes = g.left / upper(1.0, g.total_dirt)
+    // Haze is a nuisance, never a wall. Every half second, near the end, the
+    // canvas is judged on what is really still to come off it.
+    if owes >= 0.04 && owes < 0.55 && g.tick.to_u64() % 30 == 0 { owes = without_haze(g, cells) / upper(1.0, g.total_dirt) }
+    if c == C_SKY {
+        finale(mut g, owes)
+        return
+    }
+    if owes < finish_line(g) && ready_to_finish(g) { g.finish = 0.001 }
+}
+
+// What is left on the canvas apart from the haze.
+fn without_haze(g: Game, cells: [u8]) -> f64 {
+    let haze: f64 = 0.0
+    for y in 0..g.height.to_u64() {
+        for x in 0..g.width.to_u64() { haze += cells[PLANE + at(x, y) + 1].to_f64() }
+    }
+    upper(0.0, g.left - haze)
+}
+
+fn hang(mut g: Game, c: u64) {
+    g.left = 0.0
+    if c == C_SKY && g.rule <= 0.0 { g.ended = 1.0 }
+    if g.rule > 0.0 {
+        g.medals[g.rule.to_u64() - 1] = 1.0
+        g.pages += 3.0
+        g.total_pages += 3.0
+        emit(mut g, EV_DONE, g.width * 0.5, g.height * 0.5, 100.0 + g.rule)
+        return
+    }
+    let bounty = 60.0 * lustre_factor(g)
+    earn(mut g, bounty)
+    if g.done[c] <= 0.0 {
+        g.done[c] = 1.0
+        g.dust[c] = 0.0
+        g.pages += 1.0
+        g.total_pages += 1.0
+        if g.choice[c] == 2.0 {
+            if c == C_FLOWERS { g.ranks[K_ALCHEMIST] = 1.0 }
+            if c == C_BISHOP {
+                g.ranks[K_SISTERS] = 1.0
+                wake(mut g, P_SISTERS)
+            }
+            if c == C_HUNT {
+                g.ranks[K_POET] = 1.0
+                wake(mut g, P_POET)
+            }
+            find_augusta(mut g)
+        } else if is_dual(c) {
+            g.ranks[if c == C_FLOWERS { K_FLOWERS } else if c == C_BISHOP { K_BISHOP } else { K_HUNT }] = 1.0
+        }
+        if c == C_FOUNDER { wake(mut g, P_AUGUSTA) }
+    }
+    if has(g, N_CLAP) { g.applause = 60.0 }
+    emit(mut g, EV_DONE, g.width * 0.5, g.height * 0.5, c.to_f64())
+    refresh(mut g)
+}
+
+// After the second picture is chosen, the first becomes one big film.
+pub fn choose(mut g: Game, cells: [u8], guide: [u8], pick: f64) -> bool {
+    let c = g.canvas.to_u64()
+    if !is_dual(c) || g.finish > 0.0 || !(pick == 1.0 || pick == 2.0) || g.choice[c] == pick { return false }
+    // You can change your mind until the first strip is off.
+    for k in 0..3u64 { if g.patches[k].state == 4.0 || g.patches[k].front > g.patches[k].from + 1.0 { return false } }
+    g.choice[c] = pick
+    let extra = g.width * g.height * 255.0
+    if pick == 2.0 { g.total_dirt += extra } else if g.total_dirt > extra { g.total_dirt = upper(1.0, g.total_dirt - extra) }
+    measure_patches(mut g, guide)
+    if pick == 1.0 { for k in 0..PATCHES { g.patches[k].state = 0.0 } }
+    recount(mut g, cells, guide)
+    emit(mut g, EV_CHOICE, g.width * 0.5, g.height * 0.5, pick)
+    true
+}
+
+// Swap a kept picture later on, between canvases, for nothing.
+pub fn rehang(mut g: Game, c: u64) -> bool {
+    if c >= CANVASES || !is_dual(c) || g.done[c] <= 0.0 { return false }
+    let a = if c == C_FLOWERS { K_FLOWERS } else if c == C_BISHOP { K_BISHOP } else { K_HUNT }
+    let upper_now = g.ranks[a] > 0.0
+    g.ranks[a] = if upper_now { 0.0 } else { 1.0 }
+    g.ranks[a + 1] = if upper_now { 1.0 } else { 0.0 }
+    g.choice[c] = if upper_now { 2.0 } else { 1.0 }
+    let who = if c == C_BISHOP { P_SISTERS } else if c == C_HUNT { P_POET } else { PORTRAITS }
+    if who < PORTRAITS {
+        g.staff[who].awake = 0.0
+        g.staff[who].post = 0.0
+        if upper_now { wake(mut g, who) }
+    }
+    if upper_now && g.found[c] <= 0.0 { find_augusta(mut g) }
+    refresh(mut g)
+    true
+}
+
+pub fn act_ends(c: u64) -> bool { c == C_BATTLE || c == C_REGENTS || c == C_ROOM }
+
+pub fn midnight_pages(g: Game) -> f64 {
+    let hours = upper(1.0, g.night_lustre / (120.0 * worth(g.canvas.to_u64())))
+    3.0 + (hours.ln() * 1.2).floor()
+}
+
+// Midnight. Again. Everything goes back on the trolley at the price you
+// paid, so each night can be a different build. The household stays awake.
+pub fn midnight(mut g: Game) -> bool {
+    let c = g.canvas.to_u64()
+    if g.done[c] <= 0.0 || !act_ends(c) || g.act > act_of(c) { return false }
+    let won = midnight_pages(g)
+    g.pages += won
+    g.total_pages += won
+    for id in 0..COUNT {
+        if board_of(id) > 2.0 { continue }
+        g.last_ranks[id] = g.ranks[id]
+        let given = has(g, N_BAG) && (id == AMMONIA || id == SPIRITS || id == TRAY)
+        while g.ranks[id] > 0.0 {
+            g.ranks[id] -= 1.0
+            if !given { g.lustre += cost_of(g, id) }
+        }
+    }
+    g.lustre = lower(CAP, g.lustre)
+    g.night_lustre = 0.0
+    g.solvent = 0.0
+    g.mix = 0.0
+    g.school = -1.0
+    g.nights += 1.0
+    g.act += 1.0
+    g.streak = 1.0
+    if has(g, N_BAG) { pack_bag(mut g) }
+    // One stool fewer than last night: send the overflow on rounds.
+    let seated: f64 = 0.0
+    for p in 0..PORTRAITS {
+        if g.staff[p].post != 1.0 { continue }
+        seated += 1.0
+        if seated > stools(g) { g.staff[p].post = 2.0 }
+    }
+    refresh(mut g)
+    emit(mut g, EV_MIDNIGHT, 0.0, 0.0, won)
+    if g.act == 3.0 {
+        g.turn_seen = 1.0
+        emit(mut g, EV_TURN, 0.0, 0.0, 1.0)
+    }
+    true
+}
+
+// One press after midnight: last night's trolley again, cheapest first.
+pub fn restock(mut g: Game) -> f64 {
+    let bought: f64 = 0.0
+    while bought < 400.0 {
+        let best = CAP
+        let pick = COUNT
+        for id in 0..COUNT {
+            if board_of(id) > 2.0 || g.ranks[id] >= g.last_ranks[id] || blocked_by(g, id) != 0.0 { continue }
+            let price = cost_of(g, id)
+            if price < best {
+                best = price
+                pick = id
+            }
+        }
+        if pick >= COUNT || !buy(mut g, pick) { return bought }
+        bought += 1.0
+    }
+    bought
+}
+
+// A standing order buys plain ranks once they are small change.
+fn standing_order(mut g: Game) {
+    if !has(g, N_LIST) || g.tick.to_u64() % 30 != 0 { return }
+    for id in 0..COUNT {
+        if board_of(id) > 2.0 || maximum(id) < 12.0 || blocked_by(g, id) != 0.0 { continue }
+        if cost_of(g, id) * 5.0 <= g.lustre {
+            let _ = buy(mut g, id)
+            return
+        }
+    }
+}
+
+// Sir Erasmus leans in with a varnish brush. Touch the brush to see him off.
+fn foe(mut g: Game, mut cells: [u8]) {
+    let c = g.canvas.to_u64()
+    let keen = g.rule == RULE_FOUNDER
+    if !(c == C_FOUNDER || c == C_OPENING && g.rule == 0.0 || keen) || g.finish > 0.0 { return }
+    if g.foe_on <= 0.0 {
+        g.foe_timer -= DT
+        if g.foe_timer <= 0.0 && g.left < g.total_dirt * 0.93 {
+            g.foe_on = 7.0
+            g.foe_x = g.width + 10.0
+            g.foe_y = g.height * (0.2 + 0.6 * chance(g.tick.to_u64(), 4, 4))
+            emit(mut g, EV_FOE, g.foe_x, g.foe_y, 1.0)
+        }
+        return
+    }
+    g.foe_on -= DT
+    let t = 7.0 - g.foe_on
+    g.foe_x += (g.width * (0.52 + 0.36 * (t * 1.9).cos()) - g.foe_x) * 0.06
+    g.foe_y += (g.height * (0.5 + 0.33 * (t * 0.83 + g.foe_hits).sin()) - g.foe_y) * 0.05
+    if g.foe_on <= 0.0 {
+        g.foe_timer = if keen { 8.0 } else { 17.0 }
+        return
+    }
+    if (g.down > 0.0 || g.glide > 0.0) && mag(g.x - g.foe_x, g.y - g.foe_y) < g.radius + 24.0 && t > 0.4 {
+        g.foe_on = 0.0
+        g.foe_hits += 1.0
+        g.foe_timer = if keen { 9.0 } else { 17.0 + 4.0 * g.foe_hits }
+        g.streak = streak_limit(g)
+        earn(mut g, 45.0 * lustre_factor(g))
+        emit(mut g, EV_FOE_HIT, g.foe_x, g.foe_y, g.foe_hits)
+        return
+    }
+    // He can only make a mess of what you have already cleaned.
+    let r: f64 = 24.0
+    for y in index(g.foe_y - r, 512)..=index(lower(g.foe_y + r, g.height - 1.0), 512) {
+        for x in index(g.foe_x - r, 512)..=index(lower(g.foe_x + r, g.width - 1.0), 512) {
+            let ox = x.to_f64() - g.foe_x
+            let oy = y.to_f64() - g.foe_y
+            if ox * ox + oy * oy > r * r { continue }
+            let i = at(x, y) + 2
+            let was = cells[i].to_f64()
+            if was > 120.0 { continue }
+            let now = lower(130.0, was + 7.0)
+            cells[i] = now.to_u8()
+            g.left += now - was
+        }
+    }
+    touch_rows(mut g, bound(g.foe_y - r, 0.0, g.height), bound(g.foe_y + r, 0.0, g.height))
+}
+
+fn fox(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if !has(g, K_HUNT) || g.finish > 0.0 { return }
+    if g.fox_on <= 0.0 {
+        g.fox_timer -= DT
+        if g.fox_timer <= 0.0 {
+            g.fox_on = 1.0
+            g.fox_x = -20.0
+            g.fox_y = g.height * (0.2 + 0.6 * chance(g.tick.to_u64(), 8, 4))
+        }
+        return
+    }
+    let ox = g.fox_x
+    let oy = g.fox_y
+    let caught = g.fox_on == 2.0
+    g.fox_x += DT * if caught { 420.0 } else { 105.0 }
+    g.fox_y = bound(g.fox_y + (g.fox_x / 40.0).sin() * 1.4, 10.0, g.height - 10.0)
+    if caught {
+        let v = rub(mut g, mut cells, guide, Rub { ax: ox, ay: oy, bx: g.fox_x, by: g.fox_y, r: 40.0, power: hand_power(g) * 2.5, who: BY_HOUSE })
+        pay(mut g, v, BY_HAND)
+    } else if g.down > 0.0 && mag(g.x - g.fox_x, g.y - g.fox_y) < g.radius + 22.0 {
+        g.fox_on = 2.0
+        emit(mut g, EV_FOX, g.fox_x, g.fox_y, 1.0)
+    }
+    if g.fox_x > g.width + 30.0 {
+        g.fox_on = 0.0
+        g.fox_timer = 24.0
+    }
+}
+
+fn chemistry(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if g.mix <= 0.0 || !has(g, GLASS) { return }
+    if has(g, DRIP) {
+        g.drip += DT
+        if g.drip > 2.0 / g.ranks[DRIP] {
+            g.drip = 0.0
+            let spot = dirtiest(mut g, cells, 951)
+            splash(mut g, mut cells, guide, spot.0, spot.1, 17.0, 230.0)
+        }
+    }
+    if has(g, PIPETTE) && g.down > 0.0 && g.tick.to_u64() % 50 == 0 {
+        let v = upper(1.0, mag(g.vx, g.vy))
+        splash(mut g, mut cells, guide, g.x + g.vx / v * 60.0, g.y + g.vy / v * 60.0, 12.0, 220.0)
+    }
+    if has(g, VAPOUR) && g.tick.to_u64() % 90 == 0 && g.react_live > 40.0 {
+        let spot = dirtiest(mut g, cells, 977)
+        splash(mut g, mut cells, guide, spot.0, spot.1, 24.0, 200.0)
+    }
+    if has(g, FLOOD) && g.left < g.total_dirt * 0.5 && g.drip >= 0.0 && g.meet < 1.0 && g.canvas != 18.0 {
+        // The tide goes out once per canvas.
+        g.meet += DT / 3.0
+        let x = g.meet * g.width
+        let v = rub(mut g, mut cells, guide, Rub { ax: x, ay: 0.0, bx: x, by: g.height, r: 18.0, power: reaction_power(g) * 7.0, who: BY_REACTION, wet: 200.0, react: 120.0 })
+        pay(mut g, v, BY_REACTION)
+    }
+}
+
+pub fn splash(mut g: Game, mut cells: [u8], guide: [u8], x: f64, y: f64, r: f64, react: f64) {
+    let v = rub(mut g, mut cells, guide, Rub { ax: x, ay: y, bx: x, by: y, r, power: reaction_power(g) * 1.5, who: BY_REACTION, wet: 160.0, react })
+    pay(mut g, v, BY_REACTION)
+}
+
+// Fizz bubbles that burst this step clean a ring, and may set off others.
+fn pops(mut g: Game, mut cells: [u8], guide: [u8], from: f64) {
+    let n = from
+    let limit = from + 12.0
+    while n < g.event_count && n < limit {
+        let e = g.events[n.to_u64() % EVENTS]
+        if e.kind == EV_POP {
+            let r = 20.0 + 5.0 * g.ranks[SPREAD]
+            let v = rub(mut g, mut cells, guide, Rub { ax: e.x, ay: e.y, bx: e.x, by: e.y, r, power: reaction_power(g) * 11.0, who: BY_REACTION, wet: 60.0, react: if has(g, CHAIN) { 200.0 } else { 0.0 } })
+            pay(mut g, v, BY_REACTION)
+        }
+        n += 1.0
+    }
+}
+
+// Soot that drifts: a commission rule, and the mist inside the garden.
+fn drift(mut g: Game, mut cells: [u8]) {
+    let c = g.canvas.to_u64()
+    if !(g.rule == RULE_SOOT || c == C_GARDEN) || g.finish > 0.0 || g.left < g.total_dirt * 0.10 { return }
+    let salt = g.tick.to_u64()
+    let added: f64 = 0.0
+    for k in 0..24u64 {
+        let x = index(g.width * chance(k, salt, 31), 512)
+        let y = index(g.height * chance(k, salt, 32), 512)
+        let i = at(x, y)
+        let was = cells[i].to_f64()
+        if was > 60.0 { continue }
+        cells[i] = (was + 26.0).to_u8()
+        added += 26.0
+        g.rows[y / 8] = 1.0
+    }
+    g.left += added
+}
+
+// The other side. A swab the size of a barge works the far face of the sky.
+fn giant(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if g.canvas.to_u64() != C_SKY || g.finish >= 1.0 { return }
+    if g.canvas_time < 14.0 { return }
+    g.giant_on = lower(1.0, g.giant_on + DT * 0.4)
+    let ox = g.giant_x
+    let oy = g.giant_y
+    let last = g.left < g.total_dirt * 0.05
+    if last {
+        g.giant_x += (g.width * 0.5 - g.giant_x) * 0.03
+        g.giant_y += (g.height * 0.42 - g.giant_y) * 0.03
+    } else {
+        g.giant_t += DT * 0.32
+        let t = g.giant_t
+        g.giant_x += (g.width * (0.5 + 0.44 * (t * 1.13).sin()) - g.giant_x) * 0.05
+        g.giant_y += (g.height * (0.45 + 0.42 * (t * 0.71 + 1.0).sin()) - g.giant_y) * 0.05
+    }
+    if ox == 0.0 && oy == 0.0 { return }
+    // From behind it only loosens: varnish thins, and your stroke finishes.
+    let near = mag(g.x - g.giant_x, g.y - g.giant_y) < 60.0 + g.radius && g.down > 0.0
+    let power = hand_power(g) * if near { 1.6 } else { 0.16 } * g.giant_on
+    let v = rub(mut g, mut cells, guide, Rub { ax: ox, ay: oy, bx: g.giant_x, by: g.giant_y, r: if near { 74.0 } else { 52.0 }, power, who: BY_HOUSE })
+    if near { pay(mut g, v, BY_HAND) }
+}
+
+fn finale(mut g: Game, owes: f64) {
+    if owes >= 0.05 || g.giant_on < 1.0 { return }
+    let close = mag(g.x - g.giant_x, g.y - g.giant_y) < 46.0 + g.radius && g.down > 0.0
+    let was = g.meet
+    // Touches add up. A hand that shakes or taps gets there as surely as a still one.
+    if close { g.meet = lower(1.0, g.meet + DT * 0.55) }
+    if was <= 0.0 && g.meet > 0.0 { emit(mut g, EV_MEET, g.giant_x, g.giant_y, 1.0) }
+    if g.meet >= 1.0 && g.ended <= 0.0 {
+        g.ended = 1.0
+        g.finish = 0.001
+        emit(mut g, EV_END, g.giant_x, g.giant_y, 1.0)
+    } else if g.meet >= 1.0 { g.finish = 0.001 }
+}
+
+fn best_bottle(g: Game) -> f64 {
+    let l = g.top_layer
+    if l >= 4.0 { return if g.wrong > 0.0 { g.solvent } else { 0.0 } }
+    let ranks: [f64; 4] = [1.0, g.ranks[AMMONIA], g.ranks[SPIRITS], g.ranks[GEL]]
+    if ranks[l.to_u64()] > 0.0 { return l }
+    // The nearest bottle that still bites.
+    let best: f64 = 0.0
+    let pick: f64 = 0.0
+    for s in 0..4u64 {
+        if ranks[s] > 0.0 && affinity(s, l.to_u64()) > best {
+            best = affinity(s, l.to_u64())
+            pick = s.to_f64()
+        }
+    }
+    pick
+}
+
+// One sixtieth of a second.
+pub fn step(mut g: Game, mut cells: [u8], guide: [u8]) {
+    g.tick += 1.0
+    g.clock += DT
+    g.played += DT
+    g.canvas_time += DT
+    if g.roll_lock > 0.0 { g.roll_lock -= DT }
+    if g.fresh > 0.0 { g.fresh -= DT }
+    if g.applause > 0.0 { g.applause -= DT }
+    let from = g.event_count
+    rake(mut g)
+    if g.finish <= 0.0 {
+        hand(mut g, mut cells, guide)
+        if has(g, TRAY) && g.down > 0.0 && g.in_retouch <= 0.0 && g.tick.to_u64() % 8 == 0 { g.solvent = best_bottle(g) }
+        household(mut g, mut cells, guide)
+        chemistry(mut g, mut cells, guide)
+        fox(mut g, mut cells, guide)
+        foe(mut g, mut cells)
+        giant(mut g, mut cells, guide)
+        motes(mut g, mut cells, guide)
+        let v = weather(mut g, mut cells, guide)
+        pay(mut g, v, BY_REACTION)
+        pops(mut g, mut cells, guide, from)
+        drift(mut g, mut cells)
+        let c = g.canvas.to_u64()
+        if g.woke <= 0.0 && sitter(c) < 99.0 && g.face_total > 0.0 && g.face_left < g.face_total * 0.2 {
+            g.woke = 1.0
+            if g.rule <= 0.0 { wake(mut g, sitter(c).to_u64()) }
+        }
+    }
+    conclude(mut g, mut cells)
+    rounds(mut g, DT)
+    standing_order(mut g)
+    g.lift_hand *= 0.99
+    g.lift_react *= 0.99
+    g.lift_house *= 0.99
+}
+
+pub fn begin_commission(mut g: Game, mut cells: [u8], guide: [u8], rule: f64) -> bool {
+    if g.ended <= 0.0 || !(rule >= 1.0 && rule <= 8.0) { return false }
+    leave_commission(mut g)
+    g.rule = rule.floor()
+    g.rounds_rate = 0.0
+    if g.rule == RULE_EMPTY {
+        // Put everything by, purse included, and hand it back at the end.
+        for id in 0..COUNT {
+            g.last_ranks[id] = g.ranks[id]
+            if board_of(id) < 3.0 { g.ranks[id] = 0.0 }
+        }
+        g.night_lustre = g.lustre
+        g.lustre = 0.0
+        g.solvent = 0.0
+        g.mix = 0.0
+    }
+    open_canvas(mut g, mut cells, guide, RULE_CANVAS[g.rule.to_u64()].to_u64())
+    true
+}
+
+pub fn leave_commission(mut g: Game) {
+    if g.rule == RULE_EMPTY {
+        for id in 0..COUNT { g.ranks[id] = g.last_ranks[id] }
+        g.lustre = lower(CAP, g.lustre + g.night_lustre)
+    }
+    g.rule = 0.0
+    refresh(mut g)
+}
+
+pub fn commission_canvas(rule: u64) -> f64 { if rule < 9 { RULE_CANVAS[rule] } else { 0.0 } }

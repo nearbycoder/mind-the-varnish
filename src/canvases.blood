@@ -1,0 +1,109 @@
+namespace sim
+
+// The nineteen canvases, in hanging order. The host reads titles from here.
+/// The Dowager Duchess, Displeased | duchess
+pub const C_DUCHESS: u64 = 0
+/// Still Life with Lobster and Regret | lobster
+pub const C_LOBSTER: u64 = 1
+/// Estuary, Early, with One Boat | estuary
+pub const C_ESTUARY: u64 = 2
+/// Allegory of Punctuality | cherub
+pub const C_CHERUB: u64 = 3
+/// The Battle of Little Pasture | battle
+pub const C_BATTLE: u64 = 4
+/// Girl Who Has Put Down the Jug | maid
+pub const C_MAID: u64 = 5
+/// Frost Fair with Dropped Bun | frost
+pub const C_FROST: u64 = 6
+/// The Astronomer, Having Lost His Place | astronomer
+pub const C_ASTRONOMER: u64 = 7
+/// Interior with the Cat Who Did It | cat
+pub const C_CAT: u64 = 8
+/// The Governors of the Fever House | regents
+pub const C_REGENTS: u64 = 9
+/// A Perfectly Nice Vase of Flowers | flowers
+pub const C_FLOWERS: u64 = 10
+/// The Bishop and the Egg | bishop
+pub const C_BISHOP: u64 = 11
+/// Lighthouse, Weather Coming | lighthouse
+pub const C_LIGHTHOUSE: u64 = 12
+/// The Halloway Hunt, Looking the Wrong Way | hunt
+pub const C_HUNT: u64 = 13
+/// Untitled, Water-Damaged | room
+pub const C_ROOM: u64 = 14
+/// The Walled Garden | garden
+pub const C_GARDEN: u64 = 15
+/// Opening Night | opening
+pub const C_OPENING: u64 = 16
+/// Sir Erasmus Halloway, Benefactor | founder
+pub const C_FOUNDER: u64 = 17
+/// The Sky | sky
+pub const C_SKY: u64 = 18
+
+const WIDTHS: [f64; 19] = [408.0, 512.0, 512.0, 448.0, 512.0, 408.0, 512.0, 408.0, 448.0, 512.0, 408.0, 408.0, 512.0, 512.0, 512.0, 512.0, 512.0, 408.0, 512.0]
+const HEIGHTS: [f64; 19] = [512.0, 384.0, 344.0, 448.0, 288.0, 512.0, 344.0, 512.0, 448.0, 288.0, 512.0, 512.0, 344.0, 384.0, 344.0, 288.0, 288.0, 512.0, 288.0]
+// Average grime by layer, 0 to 1. The night gets thicker as you go down.
+const SOOTS: [f64; 19] = [0.52, 0.40, 0.30, 0.45, 0.42, 0.30, 0.55, 0.35, 0.35, 0.35, 0.40, 0.40, 0.62, 0.30, 0.35, 0.65, 0.30, 0.45, 0.35]
+const NICOTINES: [f64; 19] = [0.03, 0.40, 0.40, 0.30, 0.42, 0.50, 0.30, 0.50, 0.40, 0.50, 0.40, 0.50, 0.30, 0.55, 0.40, 0.35, 0.50, 0.50, 0.50]
+const VARNISHES: [f64; 19] = [0.0, 0.0, 0.40, 0.50, 0.50, 0.55, 0.60, 0.55, 0.62, 0.60, 0.65, 0.65, 0.62, 0.60, 0.50, 0.45, 0.70, 0.75, 0.90]
+// Which portrait climbs out when the face is clear. 99 for nobody.
+const SITTERS: [f64; 19] = [0.0, 1.0, 99.0, 2.0, 3.0, 4.0, 99.0, 5.0, 6.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0]
+
+pub fn canvas_width(c: u64) -> f64 { WIDTHS[c] }
+pub fn canvas_height(c: u64) -> f64 { HEIGHTS[c] }
+pub fn sitter(c: u64) -> f64 { SITTERS[c] }
+
+pub fn act_of(c: u64) -> f64 {
+    if c <= C_BATTLE { return 0.0 }
+    if c <= C_REGENTS { return 1.0 }
+    if c <= C_ROOM { return 2.0 }
+    3.0
+}
+
+pub fn is_window(c: u64) -> bool { c == C_ESTUARY || c == C_FROST || c == C_LIGHTHOUSE || c == C_GARDEN }
+pub fn is_dual(c: u64) -> bool { c == C_FLOWERS || c == C_BISHOP || c == C_HUNT }
+pub fn needs_retouch(c: u64) -> bool { c == C_ROOM || c == C_GARDEN || c == C_OPENING }
+
+// Grime is tougher and worth more down the corridor. These two rows came
+// out of simulated campaigns: see tests/campaign.mjs.
+const HARD: [f64; 19] = [1.8, 5.3, 10.0, 40.0, 210.0, 2900.0, 17000.0, 110000.0, 1200000.0, 10000000.0, 270000000.0, 5300000000.0, 87000000000.0, 530000000000.0, 1600000000000.0, 6700000000000.0, 34000000000000.0, 140000000000000.0, 560000000000000.0]
+const WORTH: [f64; 19] = [1.00, 1.15, 1.32, 1.52, 1.75, 2.19, 2.51, 2.89, 3.33, 3.82, 4.78, 5.50, 6.32, 7.27, 8.36, 10.45, 12.02, 13.82, 15.89]
+pub fn hardness(g: Game) -> f64 {
+    // Commissions are made for hands that have finished the campaign.
+    if g.rule == RULE_EMPTY { return 20000.0 }
+    if g.rule > 0.0 { return HARD[C_FOUNDER] * RULE_TOUGH[g.rule.to_u64()] }
+    HARD[g.canvas.to_u64()]
+}
+pub fn worth(c: u64) -> f64 { WORTH[c] }
+// Later canvases take longer, so what comes off them is richer. Rounds do not
+// get this: working at the easel should always be the better living.
+const RICH: [f64; 19] = [1.0, 1.0, 1.0, 1.0, 1.3, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0, 4.4, 4.8, 5.2, 5.2, 5.6, 5.8, 6.2, 5.0]
+pub fn rich_grime(c: u64) -> f64 { RICH[c] }
+
+// Value of a full cell of each layer relative to soot.
+const LAYER_VALUE: [f64; 4] = [1.0, 1.35, 1.9, 2.6]
+pub fn layer_value(l: u64) -> f64 { LAYER_VALUE[l] }
+
+// How well each solvent lifts each layer. Spit, ammonia, spirits, gel.
+const AFFINITY: [f64; 16] = [
+    1.00, 0.34, 0.03, 0.00,
+    0.55, 1.10, 0.12, 0.02,
+    0.30, 0.45, 1.10, 0.05,
+    0.12, 0.12, 0.40, 1.00
+]
+pub fn affinity(solvent: u64, layer: u64) -> f64 { AFFINITY[solvent * 4 + layer] }
+
+// Landscapes let real light into the room once they are clean.
+pub fn windows_open(g: Game) -> f64 {
+    let n: f64 = 0.0
+    for c in 0..CANVASES {
+        if is_window(c) && g.done[c] > 0.0 { n += 1.0 }
+    }
+    n
+}
+
+pub fn finds(g: Game) -> f64 {
+    let n: f64 = 0.0
+    for c in 0..CANVASES { n += g.found[c] }
+    n
+}

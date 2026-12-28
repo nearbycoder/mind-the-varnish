@@ -1,0 +1,408 @@
+namespace sim
+
+// Ines's hand: one swab, moved by strokes. Slow strokes clean, a quick
+// flick skids the swab round to a fresh side.
+
+const CRUISE: f64 = 900.0
+const FLICK_SPEED: f64 = 2300.0
+const PAY: f64 = 0.0024
+
+pub fn sweet_low(g: Game) -> f64 { if has(g, K_BISHOP) { 0.45 } else { 0.62 } }
+
+pub fn pay(mut g: Game, value: f64, who: u64) { let _ = paid(mut g, value, who) }
+
+pub fn paid(mut g: Game, value: f64, who: u64) -> f64 {
+    let v = value * PAY * rich_grime(g.canvas.to_u64()) * lustre_factor(g) * (g.ranks[EYE] * 0.30010459245033816).exp()
+    if who == BY_HAND {
+        v *= (g.ranks[MASTER] * 0.4054651081081644).exp() * g.streak
+        g.stat_hand += value
+        g.lift_hand += value
+    } else if who == BY_REACTION {
+        v *= (g.ranks[ELIXIR] * 0.3506568716131694).exp() * (g.ranks[CATALYST] * 0.09531017980432493).exp()
+        g.stat_react += value
+        g.lift_react += value
+    } else {
+        v *= (g.ranks[HEIRLOOM] * 0.4054651081081644).exp() * (g.ranks[BISCUITS] * 0.09531017980432493).exp()
+        g.stat_house += value
+        g.lift_house += value
+    }
+    if g.spot_time > 0.0 && has(g, CHAPERONE) { v *= 2.0 }
+    earn(mut g, v)
+    v
+}
+
+pub fn earn(mut g: Game, v: f64) {
+    if !(v > 0.0) { return }
+    g.lustre = lower(CAP, g.lustre + v)
+    g.night_lustre = lower(CAP, g.night_lustre + v)
+    g.total_lustre = lower(CAP, g.total_lustre + v)
+}
+
+pub fn mote(mut g: Game, x: f64, y: f64, dx: f64, dy: f64, life: f64, kind: f64) {
+    for i in 0..32u64 {
+        if g.motes[i].life <= 0.0 {
+            g.motes[i] = Mote { x, y, dx, dy, life, kind }
+            return
+        }
+    }
+}
+
+// Turn the swab to a clean side. Rolling inside the gold band is a skill.
+pub fn roll(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if g.roll_lock > 0.0 || g.load < 0.12 { return }
+    let gold = g.load >= sweet_low(g) && g.load < 0.995
+    let grime = g.load
+    g.load = 0.0
+    g.side += 1.0
+    g.roll_lock = if has(g, WAD) { 0.34 } else { 0.18 }
+    if gold {
+        g.stat_sweet += 1.0
+        g.streak = lower(streak_limit(g), g.streak + 0.2)
+        if has(g, SWEET) { g.fresh = if has(g, K_BISHOP) { 6.0 } else { 3.0 } }
+        emit(mut g, EV_SWEET, g.x, g.y, g.streak)
+        if has(g, ENCORE) {
+            let v = rub(mut g, mut cells, guide, Rub { ax: g.x, ay: g.y, bx: g.x, by: g.y, r: g.radius * 3.0, power: hand_power(g) * 1.6, who: BY_HOUSE })
+            pay(mut g, v, BY_HAND)
+        }
+    } else {
+        if !has(g, ENCORE) { g.streak = upper(1.0, g.streak - 0.25) }
+        emit(mut g, EV_ROLL, g.x, g.y, grime)
+    }
+    let drops = g.ranks[FLICK] * 2.0
+    if drops > 0.0 {
+        let speed = upper(60.0, mag(g.vx, g.vy))
+        let base = if mag(g.vx, g.vy) > 1.0 { atan(g.vy, g.vx) } else { g.clock * 2.3 }
+        for k in 0..drops.to_u64() {
+            let a = base + (chance(k, g.tick.to_u64(), 5) - 0.5) * 1.7
+            let v = bound(speed * 0.35, 150.0, 620.0) * (0.6 + 0.8 * chance(k, g.tick.to_u64(), 6))
+            mote(mut g, g.x, g.y, a.cos() * v, a.sin() * v, 0.38, 2.0)
+        }
+        emit(mut g, EV_FLING, g.x, g.y, drops)
+    }
+}
+
+pub fn atan(y: f64, x: f64) -> f64 {
+    // A compact atan2, good to a few thousandths of a radian.
+    let ax = x.abs()
+    let ay = y.abs()
+    let a = lower(ax, ay) / upper(0.000001, upper(ax, ay))
+    let s = a * a
+    let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * a + a
+    if ay > ax { r = PI / 2.0 - r }
+    if x < 0.0 { r = PI - r }
+    if y < 0.0 { -r } else { r }
+}
+
+fn stroke(mut g: Game, mut cells: [u8], guide: [u8], ax: f64, ay: f64, bx: f64, by: f64, scale: f64, main: bool) -> f64 {
+    let smear = 1.0 - 0.9 * g.load * g.load * g.load
+    if g.load >= 1.0 { smear = 0.08 }
+    let power = hand_power(g) * scale * smear * (1.0 - 0.75 * g.skid)
+    if g.fresh > 0.0 { power *= 2.5 }
+    if has(g, FLOURISH) { power *= 1.0 + 0.15 * g.zig }
+    let r = g.radius * depth_scale(g, by)
+    let solvent = if g.rule == RULE_SPIT { 0 } else { g.solvent.to_u64() }
+    let react = if g.mix > 0.0 && has(g, GLASS) {
+        let strength = 12.0 * (1.0 + 0.4 * g.ranks[PIPETTE])
+        if has(g, K_ALCHEMIST) { strength * 2.2 } else { strength }
+    } else { 0.0 }
+    let wet: f64 = if has(g, VIRTUOSO) && g.streak >= streak_limit(g) - 0.01 { 90.0 } else { 26.0 }
+    let v = rub(mut g, mut cells, guide, Rub {
+        ax, ay, bx, by, r, power, solvent
+        who: BY_HAND
+        wet
+        react
+        grain: true
+    })
+    if has(g, FEATHER) {
+        let align = g.align
+        let top = g.top_layer
+        let wrong = g.wrong
+        v += rub(mut g, mut cells, guide, Rub { ax, ay, bx, by, r: r * 1.6, power: power * 0.22, solvent, who: BY_HAND })
+        g.align = align
+        g.top_layer = top
+        g.wrong = wrong
+    }
+    if main { g.rub_rate = g.rub_rate * 0.85 + v * 9.0 }
+    v
+}
+
+// Inside the garden things further off are smaller, so one swab covers more.
+pub fn depth_scale(g: Game, y: f64) -> f64 {
+    if g.canvas.to_u64() != C_GARDEN { return 1.0 }
+    let t = bound(y / g.height, 0.0, 1.0)
+    2.3 - 1.6 * t
+}
+
+pub fn hand(mut g: Game, mut cells: [u8], guide: [u8]) {
+    let px = g.x
+    let py = g.y
+    let near: f64 = if g.in_down > 0.0 { 0.62 } else { 0.45 }
+    if g.glide > 0.0 && g.in_down <= 0.0 {
+        g.x = bound(g.x + g.vx * DT, 0.0, g.width)
+        g.y = bound(g.y + g.vy * DT, 0.0, g.height)
+        g.vx *= 0.94
+        g.vy *= 0.94
+        g.glide -= DT
+    } else {
+        g.x += (bound(g.in_x, -40.0, g.width + 40.0) - g.x) * near
+        g.y += (bound(g.in_y, -40.0, g.height + 40.0) - g.y) * near
+        g.vx = g.vx * 0.5 + (g.x - px) / DT * 0.5
+        g.vy = g.vy * 0.5 + (g.y - py) / DT * 0.5
+    }
+    let speed = mag(g.vx, g.vy)
+    let was = g.down
+    let live = g.in_down > 0.0
+    if live && was <= 0.0 {
+        g.stat_strokes += 1.0
+        px = g.x
+        py = g.y
+        g.vx = 0.0
+        g.vy = 0.0
+        speed = 0.0
+        if g.pulling < 0.0 && try_pull(mut g) {
+            g.down = 1.0
+            return
+        }
+    }
+    if g.pulling >= 0.0 {
+        g.down = g.in_down
+        pull(mut g, mut cells, guide)
+        return
+    }
+    if !live && was > 0.0 && has(g, GLIDE) && speed > 60.0 {
+        g.glide = 0.42
+        g.vx = bound(g.vx, -1100.0, 1100.0)
+        g.vy = bound(g.vy, -1100.0, 1100.0)
+    }
+    g.down = g.in_down
+    g.skid = bound((speed - CRUISE * 1.5) / 900.0, 0.0, 1.0)
+    if g.in_roll > 0.0 || live && speed > FLICK_SPEED {
+        g.in_roll = 0.0
+        roll(mut g, mut cells, guide)
+    }
+    if g.load >= 1.0 && has(g, N_ROLL) { roll(mut g, mut cells, guide) }
+    let working_now = live || g.glide > 0.0
+    if !working_now {
+        // A lifted swab turns itself to a clean side after a moment.
+        g.load = upper(0.0, g.load - DT * 0.9)
+        let hold: f64 = if working(g, 8) && g.staff[8].awake > 0.0 { 0.05 } else { 0.55 }
+        g.streak = upper(streak_floor(g), g.streak - DT * hold)
+        g.press = 0.0
+        g.rub_rate *= 0.8
+        record(mut g, false)
+        echo(mut g, mut cells, guide)
+        return
+    }
+    let v = stroke(mut g, mut cells, guide, px, py, g.x, g.y, 1.0, true)
+    if has(g, TWIN) {
+        let a = g.clock * 9.0
+        let ox = a.cos() * g.radius * 1.7
+        let oy = a.sin() * g.radius * 1.7
+        v += stroke(mut g, mut cells, guide, px + ox, py + oy, g.x + ox, g.y + oy, 0.6, false)
+    }
+    if has(g, BOTH) { v += stroke(mut g, mut cells, guide, g.width - px, py, g.width - g.x, g.y, 0.8, false) }
+    if g.in_retouch > 0.0 {
+        let use_up: f64 = if has(g, PALETTE) { 0.16 } else { 0.32 }
+        if v > 0.0 { g.pigment = upper(0.0, g.pigment - DT * use_up) }
+    } else {
+        g.load = lower(1.0, g.load + v / swab_hold(g))
+    }
+    pay(mut g, v, BY_HAND)
+    build_streak(mut g, v)
+    flourish(mut g, v)
+    held_breath(mut g, mut cells, guide, speed)
+    if has(g, CRACK) && v > 2.0 && g.tick.to_u64() % (16 - 3 * g.ranks[CRACK].to_u64()) == 0 {
+        let a = g.clock * 7.3
+        mote(mut g, g.x, g.y, a.cos(), a.sin(), 1.3, 1.0)
+    }
+    record(mut g, true)
+    if g.ranks[LOOP] > 0.0 { close_loop(mut g, mut cells, guide) }
+    echo(mut g, mut cells, guide)
+    if has(g, LASTPASS) && g.canvas.to_u64() != C_SKY && g.finish <= 0.0 && g.left < g.total_dirt * 0.12 { one_pass(mut g) }
+}
+
+fn streak_floor(g: Game) -> f64 {
+    if has(g, N_SPARE) { 1.0 + (streak_limit(g) - 1.0) * 0.5 } else { 1.0 }
+}
+
+fn build_streak(mut g: Game, v: f64) {
+    let top = streak_limit(g)
+    if v > 1.0 {
+        let along = if has(g, K_FLOWERS) { 1.0 } else { g.align }
+        g.streak = lower(top, g.streak + DT * (0.07 + 0.25 * along))
+    } else {
+        g.streak = upper(streak_floor(g), g.streak - DT * 0.22)
+    }
+}
+
+// Turning back along the brushwork without lifting is a flourish.
+fn flourish(mut g: Game, v: f64) {
+    if !has(g, FLOURISH) { return }
+    let speed = mag(g.vx, g.vy)
+    if speed > 120.0 {
+        let ux = g.vx / speed
+        let uy = g.vy / speed
+        if ux * g.zig_x + uy * g.zig_y < -0.35 && v > 1.0 {
+            g.zig = lower(7.0, g.zig + 1.0)
+            g.zig_x = ux
+            g.zig_y = uy
+        } else if g.zig_x == 0.0 && g.zig_y == 0.0 {
+            g.zig_x = ux
+            g.zig_y = uy
+        }
+    }
+    g.zig = upper(0.0, g.zig - DT * 0.8)
+}
+
+fn held_breath(mut g: Game, mut cells: [u8], guide: [u8], speed: f64) {
+    if !has(g, PRESS) { return }
+    if speed < 45.0 {
+        g.press = lower(1.0, g.press + DT * 0.9)
+        return
+    }
+    if g.press > 0.35 {
+        let r = g.radius * (1.3 + 2.4 * g.press)
+        let v = rub(mut g, mut cells, guide, Rub { ax: g.x, ay: g.y, bx: g.x, by: g.y, r, power: hand_power(g) * 4.0 * g.press, who: BY_HOUSE, wet: 90.0 })
+        pay(mut g, v, BY_HAND)
+        emit(mut g, EV_PRESS, g.x, g.y, r)
+    }
+    g.press = 0.0
+}
+
+fn record(mut g: Game, live: bool) {
+    if g.tick.to_u64() % 2 != 0 { return }
+    let i = g.trail_at.to_u64() % 64
+    g.trail_x[i] = g.x
+    g.trail_y[i] = g.y
+    g.trail_down[i] = if live { 1.0 } else { 0.0 }
+    g.trail_at += 1.0
+}
+
+fn close_loop(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if g.tick.to_u64() % 2 != 0 || g.trail_at < 14.0 { return }
+    let now = g.trail_at.to_u64() - 1
+    let reach = upper(14.0, g.radius * 0.8)
+    let area: f64 = 0.0
+    let lx = g.x
+    let ly = g.y
+    for back in 1..62u64 {
+        if back > now { return }
+        let i = (now - back) % 64
+        if g.trail_down[i] <= 0.0 { return }
+        area += lx * g.trail_y[i] - g.trail_x[i] * ly
+        lx = g.trail_x[i]
+        ly = g.trail_y[i]
+        if back < 12 { continue }
+        let d = mag(g.trail_x[i] - g.x, g.trail_y[i] - g.y)
+        let whole = (area + lx * g.y - g.x * ly).abs() * 0.5
+        if d < reach && whole > g.radius * g.radius * 6.0 {
+            let power = hand_power(g) * (0.9 + 0.7 * g.ranks[LOOP])
+            let v = fill_loop(mut g, mut cells, guide, (now - back) % 64, back + 1, power)
+            let made = paid(mut g, v, BY_HAND)
+            emit(mut g, EV_LOOP, g.x, g.y, made)
+            g.trail_down = [0.0; 64]
+            return
+        }
+    }
+}
+
+fn echo(mut g: Game, mut cells: [u8], guide: [u8]) {
+    if g.trail_at < 40.0 { return }
+    let copies = g.ranks[ECHO].to_u64()
+    for k in 1..=copies {
+        let back = 12 * k
+        let i = (g.trail_at.to_u64() - back) % 64
+        let j = (g.trail_at.to_u64() - back - 1) % 64
+        if g.trail_down[i] <= 0.0 || g.trail_down[j] <= 0.0 { continue }
+        let dx = g.trail_x[i] - g.trail_x[j]
+        let dy = g.trail_y[i] - g.trail_y[j]
+        let d = mag(dx, dy)
+        if d < 0.2 { continue }
+        let off = g.radius * 1.9 * if k % 2 == 1 { 1.0 } else { -1.0 } * (1.0 + (k / 3).to_f64())
+        let ox = -dy / d * off
+        let oy = dx / d * off
+        let v = rub(mut g, mut cells, guide, Rub { ax: g.trail_x[j] + ox, ay: g.trail_y[j] + oy, bx: g.trail_x[i] + ox, by: g.trail_y[i] + oy, r: g.radius * 0.9, power: hand_power(g) * 0.35, who: BY_HOUSE })
+        pay(mut g, v, BY_HAND)
+    }
+    if has(g, MIMIC) {
+        for p in 0..PORTRAITS {
+            if !working(g, p) { continue }
+            let back = 6 + p * 4
+            let i = (g.trail_at.to_u64() - back) % 64
+            let j = (g.trail_at.to_u64() - back - 1) % 64
+            if g.trail_down[i] <= 0.0 || g.trail_down[j] <= 0.0 { continue }
+            let s = g.staff[p]
+            let ox = s.x - g.trail_x[g.trail_at.to_u64() % 64]
+            let oy = s.y - g.trail_y[g.trail_at.to_u64() % 64]
+            let v = rub(mut g, mut cells, guide, Rub { ax: g.trail_x[j] + ox, ay: g.trail_y[j] + oy, bx: g.trail_x[i] + ox, by: g.trail_y[i] + oy, r: g.radius * 0.8, power: house_power(g) * 0.5, who: BY_HOUSE })
+            pay(mut g, v, BY_HOUSE)
+        }
+    }
+}
+
+// The last pass: carry one stroke across most of the canvas to finish.
+fn one_pass(mut g: Game) {
+    let lo = g.width
+    let hi: f64 = 0.0
+    for k in 1..60u64 {
+        if g.trail_at.to_u64() <= k { break }
+        let i = (g.trail_at.to_u64() - k) % 64
+        if g.trail_down[i] <= 0.0 { break }
+        lo = lower(lo, g.trail_x[i])
+        hi = upper(hi, g.trail_x[i])
+    }
+    if hi - lo > g.width * 0.82 && ready_to_finish(g) { g.finish = 0.001 }
+}
+
+// Small things in flight: runners along cracks, flung droplets, rolled film.
+pub fn motes(mut g: Game, mut cells: [u8], guide: [u8]) {
+    for i in 0..32u64 {
+        let m = g.motes[i]
+        if m.life <= 0.0 { continue }
+        m.life -= DT
+        let ox = m.x
+        let oy = m.y
+        if m.kind == 1.0 {
+            // Feel three ways ahead and follow the deepest crack.
+            let best: f64 = -1.0
+            let turn: f64 = 0.0
+            for k in 0..5u64 {
+                let a = (k.to_f64() - 2.0) * 0.45
+                let ax = m.dx * a.cos() - m.dy * a.sin()
+                let ay = m.dx * a.sin() + m.dy * a.cos()
+                let sx = m.x + ax * 7.0
+                let sy = m.y + ay * 7.0
+                if sx < 0.0 || sy < 0.0 || sx >= g.width || sy >= g.height { continue }
+                let c = guide[at(sx.to_u64(), sy.to_u64()) + 1].to_f64() + 6.0 * chance(k, i, g.tick.to_u64())
+                if c > best {
+                    best = c
+                    turn = a
+                }
+            }
+            let nx = m.dx * turn.cos() - m.dy * turn.sin()
+            let ny = m.dx * turn.sin() + m.dy * turn.cos()
+            m.dx = nx
+            m.dy = ny
+            m.x += nx * 3.4
+            m.y += ny * 3.4
+            let v = rub(mut g, mut cells, guide, Rub { ax: ox, ay: oy, bx: m.x, by: m.y, r: 4.5 + g.ranks[CRACK], power: hand_power(g) * 1.1, who: BY_HOUSE })
+            pay(mut g, v, BY_HAND)
+        } else if m.kind == 2.0 {
+            m.x += m.dx * DT
+            m.y += m.dy * DT
+            if m.life <= 0.0 && m.x > 0.0 && m.y > 0.0 && m.x < g.width && m.y < g.height {
+                let r = 9.0 + 4.0 * g.ranks[FLICK] + g.radius * 0.3
+                let v = rub(mut g, mut cells, guide, Rub { ax: m.x, ay: m.y, bx: m.x, by: m.y, r, power: hand_power(g) * 9.0, who: BY_HOUSE, wet: 60.0 })
+                pay(mut g, v, BY_HAND)
+            }
+        } else if m.kind == 3.0 {
+            m.dy = lower(420.0, m.dy + 260.0 * DT)
+            m.y += m.dy * DT
+            m.x += m.dx * DT
+            let v = rub(mut g, mut cells, guide, Rub { ax: m.x - 46.0, ay: m.y, bx: m.x + 46.0, by: m.y, r: 14.0, power: hand_power(g) * 1.3, who: BY_HOUSE })
+            pay(mut g, v, BY_HAND)
+            if m.y > g.height + 20.0 { m.life = 0.0 }
+        }
+        g.motes[i] = m
+    }
+}

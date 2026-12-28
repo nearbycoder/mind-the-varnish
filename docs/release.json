@@ -1,0 +1,28 @@
+{
+  "title": "Mind the Varnish",
+  "slug": "mind-the-varnish",
+  "series": "Idle Hands",
+  "tagline": "They've been waiting two hundred years for a wipe.",
+  "play": "play/",
+  "repo": "https://github.com/nearbycoder/mind-the-varnish",
+  "cover": "media/cover.jpg",
+  "screenshots": [
+    "media/shot-1.jpg",
+    "media/shot-2.jpg",
+    "media/shot-3.jpg",
+    "media/shot-4.jpg",
+    "media/shot-5.jpg",
+    "media/shot-6.jpg",
+    "media/shot-7.jpg"
+  ],
+  "trailer": "media/trailer-720.mp4",
+  "trailerHD": "media/trailer-1080.mp4",
+  "poster": "media/poster.jpg",
+  "captions": "media/trailer.vtt",
+  "transcript": "media/transcript.txt",
+  "voice": "media/narrator.mp3",
+  "voiceText": "This is the Dowager Duchess. She has been waiting two hundred years for a wipe. You are the conservator. You work nights. You have one cotton swab, and an awful lot of brown. Go with the brushwork. Flick the swab when it's full. And do keep hold of what shines. Clean a portrait, and it climbs down to help. Clean a landscape, and you have a window. Mix the bottles you were told not to mix. Lower the lamp. Find an edge. And pull. Look underneath. There are two pictures here, and you may only keep one. But somebody has been painted out of every picture in this house. And she would like a word. Mind the Varnish. Free, in your browser, tonight.",
+  "voiceName": "The Guidebook, a generated narrator",
+  "wasm": "play/game.wasm",
+  "upgradeCount": 92
+}

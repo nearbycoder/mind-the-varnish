@@ -1,0 +1,387 @@
+namespace sim
+
+// Every upgrade in the game. tools/bindings.mjs turns the doc comment above
+// each constant into its name and description, so the text lives here too.
+// Boards: 0 hand, 1 chemistry, 2 household, 3 notebook, 4 kept pictures.
+
+/// Bigger Bud | The swab is 12% wider with each rank.
+pub const BUD: u64 = 0
+/// Firm Wrist | Every stroke lifts 35% more.
+pub const WRIST: u64 = 1
+/// Long-Staple Cotton | The swab holds 35% more grime before it needs rolling.
+pub const COTTON: u64 = 2
+/// Practised Eye | All work earns 35% more lustre, whoever does it.
+pub const EYE: u64 = 3
+/// Loose Wrist | A flick flings the old grime off as droplets, and each one cleans where it lands.
+pub const FLICK: u64 = 4
+/// With the Grain | Strokes that follow the brushwork lift up to 2.2 times as much, instead of 1.6.
+pub const GRAIN: u64 = 5
+/// Unbroken Line | An unbroken stroke builds to triple lustre instead of double.
+pub const STREAK: u64 = 6
+/// Follow-Through | The swab glides on after you lift it, still cleaning.
+pub const GLIDE: u64 = 7
+/// Feather Edge | A soft halo half as wide again cleans around the bud.
+pub const FEATHER: u64 = 8
+/// Crackle Runner | Clean lines run away from the swab along the cracks.
+pub const CRACK: u64 = 9
+/// Ring-Fence | Draw a closed loop and everything inside it loosens at once.
+pub const LOOP: u64 = 10
+/// Held Breath | Hold still to build pressure, then move to let it out in a wide ring.
+pub const PRESS: u64 = 11
+/// Double-Ended Swab | A second bud works half a turn behind the first. Rules out the Broad Wad.
+pub const TWIN: u64 = 12
+/// Broad Wad | The swab becomes a wide cotton wad, 60% broader and slower to roll. Rules out the Double-Ended Swab.
+pub const WAD: u64 = 13
+/// Fresh Side | Roll in the gold band and the fresh side lifts 2.5 times as much for three seconds.
+pub const SWEET: u64 = 14
+/// Light Touch | Strong solvent no longer hazes bare paint.
+pub const FORGIVE: u64 = 15
+/// Loaded Brush | A dip of colour lasts twice as long when retouching.
+pub const PALETTE: u64 = 16
+/// Long Fingernails | Overpaint stands 60% more pull before it tears.
+pub const NAILS: u64 = 17
+/// Souvenir Roll | A film peeled in one pull rolls down the canvas and cleans a road.
+pub const SOUVENIR: u64 = 18
+/// Virtuoso | At full streak your stroke stays wet and goes on cleaning for three seconds.
+pub const VIRTUOSO: u64 = 19
+/// Echo Stroke | Each stroke repeats itself alongside, one swab over and a beat late.
+pub const ECHO: u64 = 20
+/// Flourish | Each change of direction along the brushwork adds 15% lift, up to double.
+pub const FLOURISH: u64 = 21
+/// Both Hands | A second swab mirrors yours on the other half of the canvas.
+pub const BOTH: u64 = 22
+/// Encore | Rolling never breaks a streak, and a gold roll rings out as a cleaning burst.
+pub const ENCORE: u64 = 23
+/// Master's Hand | All handwork lifts and earns 50% more.
+pub const MASTER: u64 = 24
+/// One Clean Pass | At 88% clean, one stroke right across finishes the canvas.
+pub const LASTPASS: u64 = 25
+/// Better Tea | Your spit is a conservation solvent. All bottles lift 35% more, in portraits' hands 22%.
+pub const SPIT: u64 = 26
+/// Ammonia | The second bottle. It cuts nicotine.
+pub const AMMONIA: u64 = 27
+/// White Spirits | The third bottle. It cuts yellow varnish. Too strong for bare paint.
+pub const SPIRITS: u64 = 28
+/// Vane's Gel | The fourth bottle, in handwriting nobody recognises. It softens overpaint.
+pub const GEL: u64 = 29
+/// Smart Tray | The right bottle hands itself to you.
+pub const TRAY: u64 = 30
+/// Soaking | Wet grime goes on loosening by itself.
+pub const SOAK: u64 = 31
+/// Fume Hood | Solvent stays wet 40% longer.
+pub const FUME: u64 = 32
+/// Mixing Glass | Pour two bottles together. Comes with Suds, which spread through soot.
+pub const GLASS: u64 = 33
+/// Recipe: Fizz | Ammonia and spirits. It stays put and pops in wide clean rings.
+pub const FIZZ: u64 = 34
+/// Recipe: Weep | Spit and spirits. It runs down the picture, taking the varnish with it.
+pub const WEEP: u64 = 35
+/// Recipe: Creep | Spirits and gel. It hunts along the cracks and under old paint.
+pub const CREEP: u64 = 36
+/// Recipe: Poultice | Spit and gel. It sits where you leave it and eats through anything.
+pub const POULTICE: u64 = 37
+/// Recipe: Smoulder | Ammonia and gel. A slow fire that feeds on soot and grows as it goes.
+pub const SMOULDER: u64 = 38
+/// Catalyst | Reactions are 35% stronger.
+pub const CATALYST: u64 = 39
+/// Glass Pipette | Mixtures go on 40% heavier and a drop lands ahead of the swab.
+pub const PIPETTE: u64 = 40
+/// Thin Layers | Reactions carry further before they fade.
+pub const SPREAD: u64 = 41
+/// Chain Reaction | Pops set off more pops.
+pub const CHAIN: u64 = 42
+/// The Leaky Tap | Every two seconds a drop of your mixture falls on the dirtiest spot.
+pub const DRIP: u64 = 43
+/// Third Bottle | Every mixture also spreads, whatever else it does.
+pub const THIRD: u64 = 44
+/// Cold Bath | Reactions last more than twice as long but work gently. Rules out the Hot Plate.
+pub const COLDBATH: u64 = 45
+/// Hot Plate | Reactions burn out twice as fast and hit three times as hard. Rules out the Cold Bath.
+pub const HOTPLATE: u64 = 46
+/// Vapour | A mixture that burns out drifts off and starts again somewhere dirtier.
+pub const VAPOUR: u64 = 47
+/// Grand Elixir | Reactions lift and earn 42% more.
+pub const ELIXIR: u64 = 48
+/// The Bath | At half clean, your mixture sweeps the whole canvas like a tide.
+pub const FLOOD: u64 = 49
+/// Proper Biscuits | Portraits work 35% faster.
+pub const BISCUITS: u64 = 50
+/// Another Stool | One more portrait can work beside you.
+pub const STOOL: u64 = 51
+/// Board and Lodging | Portraits on their rounds bring back 45% more.
+pub const LODGING: u64 = 52
+/// Lorgnette | The duchess points at a patch half as wide again, and never at a clean one.
+pub const LORGNETTE: u64 = 53
+/// Gilt Trip | A fully polished frame bursts with light and cleans the edges.
+pub const GILT: u64 = 54
+/// Stronger Lungs | The cherub blows reactions into a gale and dries haze away.
+pub const LUNGS: u64 = 55
+/// Second Company | Twenty more soldiers fall in.
+pub const COMPANY: u64 = 56
+/// Siege Ladders | The soldiers bring heavy swabs and take on varnish.
+pub const LADDERS: u64 = 57
+/// Clean Linen | Every swab the maid hands you counts as a gold roll.
+pub const LINEN: u64 = 58
+/// Pocket Orrery | The astronomer pins five stars instead of three, and they pay double.
+pub const ORRERY: u64 = 59
+/// Nine Lives | The cat pounces twice as often and her prints come out clean.
+pub const PAWS: u64 = 60
+/// Gossip | Friends beside each other work 70% faster, up from 30%.
+pub const GOSSIP: u64 = 61
+/// Spite | Enemies beside each other work twice as fast to show off. Rules out the Truce.
+pub const SPITE: u64 = 62
+/// Truce | All feuds end and everybody counts as a friend. Rules out Spite.
+pub const TRUCE: u64 = 63
+/// Night Rounds | Dust settles faster on finished canvases, so rounds pay 60% more.
+pub const PATROL: u64 = 64
+/// Open House | Portraits left resting come and help at half speed anyway.
+pub const OPENHOUSE: u64 = 65
+/// Favourite | The last portrait you called over works three times as fast.
+pub const FAVOURITE: u64 = 66
+/// House Party | Every forty seconds everyone downs tools, then does a great sweep together.
+pub const PARTY: u64 = 67
+/// Heirloom Silver | The whole household lifts and earns 50% more.
+pub const HEIRLOOM: u64 = 68
+/// Mimicry | Portraits beside you copy your last stroke at their own size.
+pub const MIMIC: u64 = 69
+/// Two Places at Once | A portrait beside you is also out on rounds.
+pub const TWOPLACES: u64 = 70
+/// Chaperone | Everyone follows the pointing finger, and the pointed patch pays double.
+pub const CHAPERONE: u64 = 71
+/// Steady Years | Everything lifts 30% more, every night from now on.
+pub const N_LIFT: u64 = 72
+/// A Better Lamp | All lustre is worth 25% more, every night from now on.
+pub const N_PAY: u64 = 73
+/// Packed Bag | Ammonia, white spirits and the Smart Tray are on the house, every night.
+pub const N_BAG: u64 = 74
+/// Standing Order | The trolley buys plain ranks by itself once they cost less than a fifth of what you hold.
+pub const N_LIST: u64 = 75
+/// Endless Swab | The swab rolls itself when full, without lifting.
+pub const N_ROLL: u64 = 76
+/// Warm Hands | Streaks start half built.
+pub const N_SPARE: u64 = 77
+/// Night Bell | The household works 10 hours without you instead of 4.
+pub const N_BELL: u64 = 78
+/// Skylights | Each clean landscape lights the room for 30% more lustre, up from 12%.
+pub const N_WINDOW: u64 = 79
+/// In Her Hand | Each Augusta you have found lifts everything 6% more.
+pub const N_FIND: u64 = 80
+/// Knowing When to Stop | A canvas is finished at 93% clean instead of 96%.
+pub const N_FINISH: u64 = 81
+/// Applause | Finishing a canvas doubles all lustre for a minute.
+pub const N_CLAP: u64 = 82
+/// Second Apron | Buy up to three deep upgrades from outside your school.
+pub const N_TWOSCHOOLS: u64 = 83
+/// Stronger Tube | The X-ray lens is twice as wide and earns lustre from what it finds.
+pub const N_LENS: u64 = 84
+/// First Impressions | The first quarter of every canvas comes away three times as fast.
+pub const N_FIRST: u64 = 85
+/// Kept: the Flowers | Petal by petal: streaks run one step higher and the grain always helps.
+pub const K_FLOWERS: u64 = 86
+/// Kept: the Alchemist | Every stroke strikes a spark of your mixture.
+pub const K_ALCHEMIST: u64 = 87
+/// Kept: the Bishop | Blessed egg: gold rolls last twice as long and are easier to hit.
+pub const K_BISHOP: u64 = 88
+/// Kept: the Sisters | The quarrelling sisters join the household. They clean at each other from opposite walls.
+pub const K_SISTERS: u64 = 89
+/// Kept: the Hunt | A fox gets loose on every canvas. Touch it with the swab for a clean streak behind it.
+pub const K_HUNT: u64 = 90
+/// Kept: the Poet | Lucian Thrale joins the household. His sighs keep a streak alive.
+pub const K_POET: u64 = 91
+
+pub const COUNT: u64 = 92
+
+const BOARD: [f64; 92] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0]
+const ACT: [f64; 92] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]
+// Deep upgrades belong to one school, chosen each night.
+const DEEP: [f64; 92] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+const COST: [f64; 92] = [80.0, 55.0, 65.0, 75.0, 70.0, 110.0, 240.0, 150.0, 1500.0, 2600.0, 520.0, 3600.0, 5200.0, 5200.0, 90.0, 900.0, 160000.0, 9000.0, 14000.0, 20000.0, 34000.0, 26000.0, 300000.0, 52000.0, 30000.0, 420000.0, 48.0, 45.0, 190.0, 1900.0, 320.0, 130.0, 100.0, 420.0, 900.0, 2400.0, 7000.0, 11000.0, 18000.0, 380.0, 1700.0, 2100.0, 8000.0, 20000.0, 260000.0, 30000.0, 30000.0, 340000.0, 28000.0, 460000.0, 60.0, 350.0, 80.0, 260.0, 480.0, 650.0, 1600.0, 3800.0, 3200.0, 6000.0, 8500.0, 4200.0, 7400.0, 7400.0, 5200.0, 240000.0, 22000.0, 36000.0, 28000.0, 45000.0, 320000.0, 410000.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 2.0, 4.0, 4.0, 3.0, 3.0, 6.0, 3.0, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+const GROWTH: [f64; 92] = [2.3, 2.15, 2.4, 3.0, 3.6, 1.0, 1.0, 1.0, 1.0, 3.2, 4.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 3.0, 1.0, 1.0, 1.0, 2.3, 1.0, 2.15, 1.0, 1.0, 1.0, 1.0, 2.7, 2.2, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.2, 2.6, 2.8, 1.0, 3.4, 1.0, 1.0, 1.0, 1.0, 2.3, 1.0, 2.1, 14.0, 2.3, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.4, 1.0, 1.0, 1.0, 2.3, 1.0, 1.0, 1.0, 1.6, 1.6, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+const MOST: [f64; 92] = [8.0, 30.0, 8.0, 30.0, 3.0, 1.0, 1.0, 1.0, 1.0, 3.0, 3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 3.0, 1.0, 1.0, 1.0, 15.0, 1.0, 30.0, 1.0, 1.0, 1.0, 1.0, 6.0, 6.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 30.0, 5.0, 4.0, 1.0, 3.0, 1.0, 1.0, 1.0, 1.0, 15.0, 1.0, 30.0, 3.0, 24.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 4.0, 1.0, 1.0, 1.0, 15.0, 1.0, 1.0, 1.0, 8.0, 8.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+// The upgrade this one rules out, or -1.
+const RIVAL: [f64; 92] = [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 13.0, 12.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 46.0, 45.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 63.0, 62.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 87.0, 86.0, 89.0, 88.0, 91.0, 90.0]
+const NEEDS: [f64; 92] = [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 33.0, 33.0, 33.0, 33.0, 33.0, 33.0, 33.0, 33.0, 33.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
+
+pub fn board_of(id: u64) -> f64 { BOARD[id] }
+pub fn act_needed(id: u64) -> f64 { ACT[id] }
+pub fn is_deep(id: u64) -> bool { DEEP[id] > 0.0 }
+pub fn maximum(id: u64) -> f64 { MOST[id] }
+pub fn rival(id: u64) -> f64 { RIVAL[id] }
+pub fn needed(id: u64) -> f64 { NEEDS[id] }
+
+pub fn cost_of(g: Game, id: u64) -> f64 {
+    let base = COST[id] * (g.ranks[id] * GROWTH[id].ln()).exp()
+    if BOARD[id] == 3.0 { return base.floor() }
+    base.ceil()
+}
+
+// Deep upgrades already bought from schools other than the one you wear.
+pub fn outsiders(g: Game) -> f64 {
+    let n: f64 = 0.0
+    for id in 0..COUNT {
+        if DEEP[id] > 0.0 && BOARD[id] != g.school && g.ranks[id] > 0.0 { n += 1.0 }
+    }
+    n
+}
+
+// 0 can buy, 1 too dear, 2 finished, 3 not yet hung, 4 ruled out by a rival,
+// 5 needs another upgrade first, 6 wrong school, 7 not for sale.
+pub fn blocked_by(g: Game, id: u64) -> f64 {
+    if id >= COUNT || BOARD[id] > 3.0 { return 7.0 }
+    if g.ranks[id] >= MOST[id] { return 2.0 }
+    if g.act < ACT[id] { return 3.0 }
+    if RIVAL[id] >= 0.0 && g.ranks[RIVAL[id].to_u64()] > 0.0 { return 4.0 }
+    if NEEDS[id] >= 0.0 && g.ranks[NEEDS[id].to_u64()] <= 0.0 { return 5.0 }
+    if DEEP[id] > 0.0 && g.school != BOARD[id] {
+        let allowed: f64 = if has(g, N_TWOSCHOOLS) && g.school >= 0.0 { 3.0 } else { 0.0 }
+        if g.ranks[id] <= 0.0 && outsiders(g) >= allowed { return 6.0 }
+    }
+    if g.ranks[id] <= 0.0 && takes_place(g, id) && places_used(g) >= places(g) { return 8.0 }
+    let purse = if BOARD[id] == 3.0 { g.pages } else { g.lustre }
+    if purse < cost_of(g, id) { return 1.0 }
+    0.0
+}
+
+pub fn buy(mut g: Game, id: u64) -> bool {
+    if blocked_by(g, id) != 0.0 { return false }
+    let price = cost_of(g, id)
+    if BOARD[id] == 3.0 { g.pages -= price } else { g.lustre -= price }
+    g.ranks[id] += 1.0
+    if id == N_BAG { pack_bag(mut g) }
+    if id == AMMONIA || id == SPIRITS || id == GEL {
+        g.solvent = (id - AMMONIA + 1).to_f64()
+    }
+    if id == GLASS && g.mix == 0.0 { g.mix = 1.0 }
+    if id >= FIZZ && id <= SMOULDER { g.mix = (id - FIZZ + 2).to_f64() }
+    refresh(mut g)
+    emit(mut g, EV_BUY, id.to_f64(), g.ranks[id], price)
+    true
+}
+
+pub fn pack_bag(mut g: Game) {
+    g.ranks[AMMONIA] = 1.0
+    g.ranks[SPIRITS] = 1.0
+    g.ranks[TRAY] = 1.0
+}
+
+// Wearing another apron refunds the deep upgrades you leave behind.
+pub fn change_school(mut g: Game, school: f64) {
+    if !(school >= 0.0 && school <= 2.0) || g.act < 1.0 || school == g.school { return }
+    for id in 0..COUNT {
+        if DEEP[id] > 0.0 && g.ranks[id] > 0.0 {
+            while g.ranks[id] > 0.0 {
+                g.ranks[id] -= 1.0
+                g.lustre += cost_of(g, id)
+            }
+        }
+    }
+    g.school = school.floor()
+    refresh(mut g)
+}
+
+// The trolley only holds so many tricks. Bottles, plain ranks and the sizes
+// of swab and staff hang on the side and take no place.
+pub fn takes_place(g: Game, id: u64) -> bool {
+    if id >= COUNT || BOARD[id] > 2.0 || MOST[id] >= 12.0 { return false }
+    if id == BUD || id == COTTON || id == STOOL || id == GLASS { return false }
+    if id >= AMMONIA && id <= GEL { return false }
+    !(id == TRAY && has(g, N_BAG))
+}
+
+pub fn places(g: Game) -> f64 {
+    if g.act <= 0.0 { 10.0 } else if g.act == 1.0 { 12.0 } else if g.act == 2.0 { 15.0 } else { 18.0 }
+}
+
+pub fn places_used(g: Game) -> f64 {
+    let n: f64 = 0.0
+    for id in 0..COUNT {
+        if g.ranks[id] > 0.0 && takes_place(g, id) { n += 1.0 }
+    }
+    n
+}
+
+// Any trick goes back for everything you paid, whenever you like.
+pub fn put_back(mut g: Game, id: u64) {
+    if !takes_place(g, id) { return }
+    while g.ranks[id] > 0.0 {
+        g.ranks[id] -= 1.0
+        g.lustre = lower(CAP, g.lustre + cost_of(g, id))
+    }
+    // A recipe that has gone back can no longer be in the bowl.
+    if id >= FIZZ && id <= SMOULDER && g.mix == (id - FIZZ + 2).to_f64() { g.mix = 1.0 }
+    refresh(mut g)
+}
+
+fn boost(rank: f64, step: f64) -> f64 { (rank * step.ln()).exp() }
+
+// What the apron itself is worth, act by act: whoever you dress as does the
+// heavy work. Hand, chemist, household.
+const APRON: [f64; 12] = [
+    1.0, 1.01, 3.2, 5.0,
+    1.0, 3.3, 6.4, 3.01,
+    1.0, 3.3, 3.9, 6.0
+]
+pub fn apron(g: Game, school: f64) -> f64 {
+    if g.school == school { APRON[(school * 4.0 + g.act).to_u64()] } else { 1.0 }
+}
+
+pub fn lift_power(g: Game) -> f64 {
+    let p = boost(g.ranks[N_LIFT], 1.30)
+    if has(g, N_FIND) { p *= 1.0 + 0.06 * finds(g) }
+    if has(g, N_FIRST) && g.left > g.total_dirt * 0.75 { p *= 3.0 }
+    // The last of it gives up easily, so nobody hunts for crumbs.
+    if g.left < g.total_dirt * 0.12 { p *= 2.5 }
+    // Solvent keeps soaking in. After six minutes on one picture everything
+    // on it loosens, so a slow night is never a stuck one.
+    if g.canvas_time > 360.0 { p *= boost((g.canvas_time - 360.0) / 70.0, 2.0) }
+    p
+}
+
+pub fn hand_power(g: Game) -> f64 {
+    let p = 34.0 * boost(g.ranks[WRIST], 1.35) * boost(g.ranks[MASTER], 1.50) * lift_power(g)
+    if g.solvent >= 0.0 { p *= boost(g.ranks[SPIT], 1.35) }
+    if g.rule == RULE_HANDS { p *= 1.6 }
+    p * apron(g, 0.0)
+}
+
+pub fn reaction_power(g: Game) -> f64 {
+    11.5 * boost(g.ranks[CATALYST], 1.35) * boost(g.ranks[ELIXIR], 1.42) * boost(g.ranks[SPIT], 1.35) * lift_power(g) * apron(g, 1.0)
+}
+
+pub fn house_power(g: Game) -> f64 {
+    26.0 * boost(g.ranks[SPIT], 1.22) * boost(g.ranks[BISCUITS], 1.35) * boost(g.ranks[HEIRLOOM], 1.50) * lift_power(g) * apron(g, 2.0)
+}
+
+pub fn swab_radius(g: Game) -> f64 {
+    let r = 10.5 * (1.0 + 0.12 * g.ranks[BUD])
+    if has(g, WAD) { r *= 1.6 }
+    if g.rule == RULE_TINY { r *= 0.5 }
+    r
+}
+
+pub fn swab_hold(g: Game) -> f64 {
+    // Weighted cells of grime one side can carry.
+    let n = 5200.0 * (1.0 + 0.35 * g.ranks[COTTON])
+    if has(g, WAD) { n *= 1.7 }
+    n * (1.0 + 0.12 * g.ranks[BUD])
+}
+
+pub fn streak_limit(g: Game) -> f64 {
+    let n: f64 = if has(g, STREAK) { 3.0 } else { 2.0 }
+    if has(g, K_FLOWERS) { n + 1.0 } else { n }
+}
+
+// Lustre multiplier shared by every source.
+pub fn lustre_factor(g: Game) -> f64 {
+    let f = worth(g.canvas.to_u64()) * boost(g.ranks[N_PAY], 1.25)
+    let pane: f64 = if has(g, N_WINDOW) { 0.30 } else { 0.12 }
+    f *= 1.0 + pane * windows_open(g)
+    f *= 1.0 + 0.5 * g.gilt
+    if g.applause > 0.0 { f *= 2.0 }
+    f
+}
+
+pub fn refresh(mut g: Game) {
+    g.radius = swab_radius(g)
+    g.grain = if has(g, GRAIN) { 1.7 } else { 1.1 }
+}

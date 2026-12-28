@@ -1,0 +1,8 @@
+.work/
+BRIEF.md
+node_modules/
+art/raw/
+art/concept/
+*.log
+tests/out/
+studio/out/
