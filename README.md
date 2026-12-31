@@ -47,7 +47,7 @@ npm ci
 npm run serve        # http://127.0.0.1:4381/
 ```
 
-To rebuild it you need [Blood 0.0.24](https://blood-lang.org), clang with a wasm target, and Node 22 or later.
+To rebuild it you need [Blood 0.0.28](https://blood-lang.org), clang with a wasm target, and Node 22 or later.
 
 ```sh
 npm run build        # Blood to wasm, then the client bundle
